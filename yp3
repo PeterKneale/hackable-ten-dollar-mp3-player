@@ -1,0 +1,12 @@
+#!/bin/sh
+# macOS only lets root detach its storage driver from the player; Linux needs only a udev rule.
+cd "$(dirname "$0")" && make -s all || exit 1
+[ -x .venv/bin/python ] || uv sync -q || exit 1
+if [ "$(uname)" = Linux ]; then
+    exec ./.venv/bin/python yp3.py "$@"
+fi
+if [ ! -t 0 ]; then
+    echo "yp3: macOS needs root for this (run in Terminal.app with admin rights)" >&2
+    exit 1
+fi
+exec sudo ./.venv/bin/python yp3.py "$@"
