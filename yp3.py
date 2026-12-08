@@ -232,6 +232,7 @@ KEY_NAMES = ("Up", "Down", "Left", "Right", "Centre")
 def poll_keys(rom: Rom, seconds: float) -> None:
     """Load build/keys.bin once, then call it repeatedly and print every change."""
     rom.write_ram(0x806000, (BUILD / "keys.bin").read_bytes())
+    rom.write_ram(0x807B00, bytes(8))    # clear the payload's state: set up the LCD on the first call
     print(f"polling keys for {seconds:g} s: press each key in turn (Ctrl-C stops)")
     last, n, t0 = None, 0, time.monotonic()
     try:
@@ -239,22 +240,149 @@ def poll_keys(rom: Rom, seconds: float) -> None:
             raw = rom.exec_ret(0x806000 | 1, 64)
             if raw[:4] != b"keys":
                 raise DeviceError(f"unexpected reply {raw[:16].hex(' ')}")
-            keys, adc, lr, pmu2a, pmu_err, adc_state, us = struct.unpack("<7I", raw[32:60])
+            keys, adc, lr, pmu2a, pmu_err, adc_state, us, lcd_err = struct.unpack("<8I", raw[32:64])
             n += 1
             if adc_state == 0xFFFFFFFF:
                 raise DeviceError("ADC clock gate never acked")
+            if lcd_err:
+                raise DeviceError(f"LCD step {lcd_err} failed (codes as for ./yp3 run)")
             state = (keys, lr, pmu_err)
             # the ADC sample jitters: report it only when the decoded keys change
             if state != last:
                 names = "+".join(k for i, k in enumerate(KEY_NAMES) if keys >> i & 1) or "none"
                 pmu = f"{pmu2a:#04x}" if not pmu_err else f"read failed (step {pmu_err})"
                 print(f"{time.monotonic() - t0:6.2f} s  {names:16} adc {adc:#05x}  "
-                      f"lr pull-up {lr & 1} pull-down {lr >> 1 & 1}  pmu2a {pmu}  ({us} us)")
+                      f"lr pull-up {lr & 1} pull-down {lr >> 1 & 1}  pmu2a {pmu}  ({us} us)"
+                      + ("  [ADC started]" if adc_state == 1 else ""))
                 last = state
             time.sleep(0.03)
     except KeyboardInterrupt:
         pass
     print(f"{n} samples")
+
+
+SD_ERRORS = {-1: "bad argument", -2: "timeout", -3: "controller error", -4: "bad response",
+             -5: "card status error", -7: "controller state", -8: "unsupported card"}
+SD_BUF, SD_ARGS = 0x807800, 0x807A00
+
+
+def sd_call(rom: Rom, op: int, lba: int = 0) -> tuple[int, ...]:
+    rom.write_ram(SD_ARGS, struct.pack("<2I", op, lba))
+    w = struct.unpack("<16I", rom.exec_ret(0x806000 | 1, 64, timeout=10000))
+    if w[0] != 0x4453:
+        raise DeviceError(f"unexpected reply {w[:4]}")
+    rc = w[1] - (1 << 32) if w[1] >> 31 else w[1]
+    if rc:
+        raise DeviceError(f"SD op {op}: {SD_ERRORS.get(rc, rc)} (rc {rc}, step {w[2]}, {w[10]} us)")
+    return w
+
+
+def sd_sector(rom: Rom, lba: int) -> bytes:
+    sd_call(rom, 2, lba)
+    return rom.read_ram(SD_BUF, 512)
+
+
+def sd_test(rom: Rom, dumps: list[int]) -> None:
+    """Load build/sd.bin, discover the card, decode its partition table and boot sector."""
+    rom.write_ram(0x806000, (BUILD / "sd.bin").read_bytes())
+    w = sd_call(rom, 1)
+    sectors, ocr, rca, us, ccs = w[3], w[4], w[5], w[10], w[11]
+    kind = "SDHC/SDXC" if ccs else "SDSC"
+    print(f"card: {kind}, {sectors} sectors = {sectors * 512 / 1e9:.2f} GB, "
+          f"OCR {ocr:#010x}, RCA {rca:#06x}, CSD {' '.join(f'{c:08x}' for c in w[6:10])} ({us / 1000:.0f} ms)")
+    mbr = sd_sector(rom, 0)
+    print(f"sector 0: signature {mbr[510:512].hex()} ({'ok' if mbr[510:512] == b'\x55\xaa' else 'MISSING'})")
+    boot_lba = 0
+    if mbr[0x52:0x5A] == b"FAT32   " or mbr[0x36:0x3B] == b"FAT16":
+        print("sector 0 is itself a FAT boot sector (no partition table)")
+    else:
+        for i in range(4):
+            e = mbr[0x1BE + 16 * i:0x1CE + 16 * i]
+            ptype, start, size = e[4], *struct.unpack("<II", e[8:16])
+            if ptype:
+                print(f"  partition {i + 1}: type {ptype:#04x}, start {start}, "
+                      f"{size} sectors ({size * 512 / 1e9:.2f} GB)")
+                if not boot_lba:
+                    boot_lba = start
+    bs = mbr if not boot_lba else sd_sector(rom, boot_lba)
+    bps, spc, reserved, nfats = struct.unpack("<HBHB", bs[11:17])
+    fat32 = bs[0x52:0x5A] == b"FAT32   "
+    label = (bs[0x47:0x52] if fat32 else bs[0x2B:0x36]).decode("ascii", "replace").strip()
+    fstype = (bs[0x52:0x5A] if fat32 else bs[0x36:0x3E]).decode("ascii", "replace").strip()
+    print(f"boot sector at {boot_lba}: OEM {bs[3:11].decode('ascii', 'replace')!r}, "
+          f"{fstype or '?'}, label {label!r}, {bps} B/sector, {spc} sectors/cluster, "
+          f"{reserved} reserved, {nfats} FATs, signature {bs[510:512].hex()}")
+    for lba in dumps:
+        data = sd_sector(rom, lba)
+        print(f"sector {lba}:")
+        for i in range(0, 512, 16):
+            row = data[i:i + 16]
+            print(f"  {i:03x}: {row.hex(' ')}  {''.join(chr(c) if 32 <= c < 127 else '.' for c in row)}")
+
+
+PLAYER_BASE, PLAYER_ARGS, PLAYER_OUT = 0x840000, 0x83C000, 0x83C100
+
+
+def load_player(rom: Rom) -> None:
+    image = (BUILD / "player.bin").read_bytes()
+    if PLAYER_BASE + len(image) > 0x878000:
+        raise DeviceError("player image too large")
+    rom.write_ram(PLAYER_BASE, image)
+
+
+def player_call(rom: Rom, op: int, a0: int = 0, a1: int = 0) -> tuple[int, list[int]]:
+    rom.write_ram(PLAYER_ARGS, struct.pack("<3I", op, a0, a1))
+    w = struct.unpack("<16I", rom.exec_ret(PLAYER_BASE | 1, 64, timeout=20000))
+    if w[0] != 0x59414C50:
+        raise DeviceError(f"unexpected reply {w[:4]}")
+    rc = w[2] - (1 << 32) if w[2] >> 31 else w[2]
+    print(f"op {op}: rc {rc} ({w[3] / 1000:.0f} ms)")
+    return rc, list(w[4:])
+
+
+def player_test(rom: Rom, test: str, folder: int, mp3_only: bool) -> None:
+    load_player(rom)
+    if test == "list":
+        rc, r = player_call(rom, 1, folder, int(mp3_only))
+        if rc:
+            raise DeviceError(f"list failed: {rc}")
+        n, root, size = r[0], r[1], r[2]
+        shown = min(n, (0x840000 - PLAYER_OUT) // size)
+        raw = rom.read_ram(PLAYER_OUT, shown * size)
+        print(f"{n} entries (root cluster {root}):")
+        for i in range(shown):
+            e = raw[i * size:(i + 1) * size]
+            name = e[:64].split(b"\0", 1)[0].decode("ascii", "replace")
+            cluster, length, is_dir = struct.unpack("<IIB", e[64:73])
+            print(f"  {'DIR ' if is_dir else '    '}{name:40} cluster {cluster:<8} {'' if is_dir else length}")
+    elif test == "tone":
+        print("playing 1 s of 440 Hz at -30 dBFS")
+        rc, r = player_call(rom, 2)
+        if rc:
+            raise DeviceError(f"tone failed: {rc:#x}")
+        print(f"last 50 ms buffer took {r[0]} us (expect ~50000)")
+    elif test == "decode":
+        rc, r = player_call(rom, 1, folder, 1)
+        if rc or not r[0]:
+            raise DeviceError("no MP3 to decode in that folder")
+        raw = rom.read_ram(PLAYER_OUT, r[2] * r[0])
+        for i in range(r[0]):
+            e = raw[i * r[2]:(i + 1) * r[2]]
+            cluster, length, is_dir = struct.unpack("<IIB", e[64:73])
+            if not is_dir:
+                break
+        else:
+            raise DeviceError("only folders there: pass --dir CLUSTER")
+        name = e[:64].split(b"\0", 1)[0].decode("ascii", "replace")
+        rc, r = player_call(rom, 3, cluster, length)
+        frames, hz, ch, kbps, total, worst, samples = r[:7]
+        print(f"{name}: {frames} frames, {hz} Hz, {ch} ch, {kbps} kbps")
+        if frames:
+            audio_ms = samples / max(hz, 1) * 1000
+            print(f"decode {total / 1000:.0f} ms for {audio_ms:.0f} ms of audio "
+                  f"({total / 1000 / audio_ms * 100:.1f}% of real time), worst frame {worst} us")
+        if rc:
+            raise DeviceError(f"decode error {rc}")
 
 
 def num(s: str) -> int:
@@ -272,6 +400,14 @@ def main() -> None:
     p.add_argument("--reply", type=int, default=64)
     p = sub.add_parser("keys", help="button test: poll the keys from SRAM, print each change")
     p.add_argument("--seconds", type=float, default=30)
+    p = sub.add_parser("sd", help="SD card test: discover the card, read sectors (read only)")
+    p.add_argument("--dump", type=num, action="append", default=[], metavar="LBA",
+                   help="also hex-dump this sector (repeatable)")
+    p = sub.add_parser("player-test", help="player self-tests over USB: list, tone, decode")
+    p.add_argument("test", choices=["list", "tone", "decode"])
+    p.add_argument("--dir", type=num, default=0, help="folder cluster for list (0 = root)")
+    p.add_argument("--all", action="store_true", help="list all files, not only .mp3")
+    sub.add_parser("player", help="load the MP3 player into SRAM and run it (takes over the device)")
     p = sub.add_parser("read32", help="read 32-bit words")
     p.add_argument("addr", type=num, nargs="+")
     p = sub.add_parser("write32", help="write a 32-bit word")
@@ -309,6 +445,14 @@ def main() -> None:
             show_reply(raw)
         elif args.cmd == "keys":
             poll_keys(rom, args.seconds)
+        elif args.cmd == "sd":
+            sd_test(rom, args.dump)
+        elif args.cmd == "player-test":
+            player_test(rom, args.test, args.dir, not args.all)
+        elif args.cmd == "player":
+            load_player(rom)
+            rom.exec_noreturn(PLAYER_BASE + 4 | 1)
+            print("player started: the device has left ROM USB mode (Down+RESET to return)")
         elif args.cmd == "read32":
             for a in args.addr:
                 print(f"{a:#010x}: {rom.svc_ok(OP_READ32, a)[3]:#010x}")

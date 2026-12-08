@@ -44,8 +44,35 @@ Idle ladder reads 0xE92-0xE95, inside the band Rockbox labels "SD-detect (unveri
 key. Centre needs no interrupt: polling PMU 0x2A (read only) works in ROM USB mode. One call takes
 5.5 ms (two 1 ms pad settles plus the PMU read).
 
+## MP3 player (`./yp3 player`, working 2026-12-09)
+
+Loads `build/player.bin` to SRAM 0x840000 and runs it in thread mode, so the ROM USB device goes away
+until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays them with minimp3
+(`third_party/`, CC0). Decoding runs at about 29% of real time.
+
+| Screen  | Key           | Action                                   |
+|---------|---------------|------------------------------------------|
+| Browser | Up/Down       | Move (hold to repeat)                    |
+| Browser | Centre, Right | Open the folder or play the file         |
+| Browser | Left          | Up a folder                              |
+| Playing | Centre        | Tap to pause, hold 0.7 s to stop          |
+| Playing | Right / Left  | Next / previous (restart after 3 s)      |
+| Playing | Up/Down       | Volume, 2 dB a step                      |
+
+- `./yp3 player-test list|tone|decode` runs single ops inside the ROM handler for debugging.
+- `./yp3 sd` checks the card (CMD init, MBR and boot sector).
+- Memory: ROM uses 0x800000-0x806000 and 0x830000-0x83C000. Player 0x840000, stack top 0x880000,
+  test mailbox 0x83C000, output 0x83C100.
+- Audio: 44.1 kHz only (other rates are resampled), DMA channel 2 into the codec, IRQ 62. The ring
+  is played in 1024-frame chunks that must start on a chunk boundary; resetting `rd`/`wr` on flush
+  fixed bursts of distortion after track changes.
+- Faults show a red screen with CFSR, HFSR, PC, LR and BFAR.
+
 ## Next steps
 
+- Install the player to flash so it starts at power on (ask before writing flash, back up first).
+- Keep USB answered (or detach it) while the player runs; the PC currently logs enumeration errors.
+- Natural sort order in the browser.
 - Decide whether `op_reset` should accept the PMU values seen here (below), or keep refusing.
 - Confirm colours by eye (white text looked greenish to the webcam, likely white balance).
 
