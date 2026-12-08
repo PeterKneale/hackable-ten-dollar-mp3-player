@@ -20,6 +20,7 @@ Enter ROM USB: power off, hold **Down**, press **RESET**. `./yp3` builds first, 
 ```
 ./yp3 info                                  # identify, dump CPU state (read-only)
 ./yp3 run build/hello.bin                   # hello world from SRAM, flash untouched
+./yp3 keys                                  # button test: prints each key press (SRAM only)
 ./yp3 backup build/backup-stock.bin         # whole flash, CRC-checked: do this before any write
 ./yp3 patch build/hello-flash.bin 0xE430    # hello world as the boot firmware (replaces stock)
 ./yp3 boot                                  # reset into flash

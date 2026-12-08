@@ -226,6 +226,37 @@ def show_reply(raw: bytes) -> None:
         print(f"  {i:02x}: {raw[i:i + 16].hex(' ')}")
 
 
+KEY_NAMES = ("Up", "Down", "Left", "Right", "Centre")
+
+
+def poll_keys(rom: Rom, seconds: float) -> None:
+    """Load build/keys.bin once, then call it repeatedly and print every change."""
+    rom.write_ram(0x806000, (BUILD / "keys.bin").read_bytes())
+    print(f"polling keys for {seconds:g} s: press each key in turn (Ctrl-C stops)")
+    last, n, t0 = None, 0, time.monotonic()
+    try:
+        while time.monotonic() - t0 < seconds:
+            raw = rom.exec_ret(0x806000 | 1, 64)
+            if raw[:4] != b"keys":
+                raise DeviceError(f"unexpected reply {raw[:16].hex(' ')}")
+            keys, adc, lr, pmu2a, pmu_err, adc_state, us = struct.unpack("<7I", raw[32:60])
+            n += 1
+            if adc_state == 0xFFFFFFFF:
+                raise DeviceError("ADC clock gate never acked")
+            state = (keys, lr, pmu_err)
+            # the ADC sample jitters: report it only when the decoded keys change
+            if state != last:
+                names = "+".join(k for i, k in enumerate(KEY_NAMES) if keys >> i & 1) or "none"
+                pmu = f"{pmu2a:#04x}" if not pmu_err else f"read failed (step {pmu_err})"
+                print(f"{time.monotonic() - t0:6.2f} s  {names:16} adc {adc:#05x}  "
+                      f"lr pull-up {lr & 1} pull-down {lr >> 1 & 1}  pmu2a {pmu}  ({us} us)")
+                last = state
+            time.sleep(0.03)
+    except KeyboardInterrupt:
+        pass
+    print(f"{n} samples")
+
+
 def num(s: str) -> int:
     return int(s, 0)
 
@@ -239,6 +270,8 @@ def main() -> None:
     p.add_argument("file", type=Path)
     p.add_argument("--addr", type=num, default=0x806000)
     p.add_argument("--reply", type=int, default=64)
+    p = sub.add_parser("keys", help="button test: poll the keys from SRAM, print each change")
+    p.add_argument("--seconds", type=float, default=30)
     p = sub.add_parser("read32", help="read 32-bit words")
     p.add_argument("addr", type=num, nargs="+")
     p = sub.add_parser("write32", help="write a 32-bit word")
@@ -274,6 +307,8 @@ def main() -> None:
             raw = rom.exec_ret(args.addr | 1, args.reply, timeout=10000)
             print(f"returned after {time.monotonic() - t0:.2f} s")
             show_reply(raw)
+        elif args.cmd == "keys":
+            poll_keys(rom, args.seconds)
         elif args.cmd == "read32":
             for a in args.addr:
                 print(f"{a:#010x}: {rom.svc_ok(OP_READ32, a)[3]:#010x}")

@@ -27,6 +27,23 @@ Before each hardware step, say what it tests. Each step is done only when its ch
    matched). `./yp3 boot` refused (see Gotchas). A physical RESET without Down booted the flash image:
    the ROM device left USB, nothing re-enumerated, and the panel redrew the text.
 
+## Buttons (`./yp3 keys`, passed 2026-12-08)
+
+`keys/keys.c` samples all five keys per call from SRAM; `./yp3 keys` polls it and prints changes. All
+five read correctly on the first unit, using the Rockbox YP3 mapping:
+
+| Key | Source | Reading |
+|---|---|---|
+| Up | ADC ch1 ladder, pad 3.0 | 0x7BA (Up below 0xC90) |
+| Down | same | 0x01E-0x040 (Down below 0x5C0) |
+| Left | pad 3.12 | high with pull-down |
+| Right | pad 3.12 | low with pull-up |
+| Centre | PMU reg 0x2A bit 1 | 0x4C idle, 0x4E pressed |
+
+Idle ladder reads 0xE92-0xE95, inside the band Rockbox labels "SD-detect (unverified)"; treat it as no
+key. Centre needs no interrupt: polling PMU 0x2A (read only) works in ROM USB mode. One call takes
+5.5 ms (two 1 ms pad settles plus the PMU read).
+
 ## Next steps
 
 - Decide whether `op_reset` should accept the PMU values seen here (below), or keep refusing.
@@ -42,6 +59,8 @@ Before each hardware step, say what it tests. Each step is done only when its ch
   not touch the PMU. Do not bypass the check: press RESET (without Down) to boot flash instead.
 - The flash image is the vendor's firmware: keep backups out of git (`*.bin` is ignored) and outside
   `build/`, which `make clean` deletes.
+- To enter ROM USB, hold Down through RESET and for 2-3 s after. Replugging USB alone does nothing
+  while the flash hello world runs: it never powers off, so the ROM never rechecks Down.
 - `./yp3 run` leaves the hello text on the panel, so after a flash write the screen alone does not
   prove a flash boot. Check that the `301a:2800` device left USB after RESET too.
 - hello.c sends the byte stream that Rockbox `lcd-yp3.c` produces after `lcd_command()` reorders the
