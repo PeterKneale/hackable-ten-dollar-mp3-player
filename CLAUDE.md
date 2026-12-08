@@ -29,8 +29,6 @@ Before each hardware step, say what it tests. Each step is done only when its ch
 
 ## Next steps
 
-- Find out what the white dot near the bottom right of the panel is. It shows in photos from two
-  camera angles, so it is on the panel, not a reflection. Either a lit pixel or hello.c draws it.
 - Decide whether `op_reset` should accept the PMU values seen here (below), or keep refusing.
 - Confirm colours by eye (white text looked greenish to the webcam, likely white balance).
 
