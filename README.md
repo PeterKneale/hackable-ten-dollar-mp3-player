@@ -26,6 +26,12 @@ Enter ROM USB: power off, hold **Down**, press **RESET**. `./yp3` builds first, 
 ./yp3 flash build/backup-stock.bin          # restore stock (Down+RESET first)
 ```
 
+The stock flash image is not in git (it is the vendor's firmware, and `*.bin` is ignored). Keep
+your backup outside `build/`, which `make clean` deletes. The first stock backup, taken 2026-12-08
+from the unit this was developed on (2 MiB), has SHA-256
+`94b5a16c358196aa618554957a48f3531e1d779dc99d6a97719aa11f765bd60a`. The settings sector
+(`0x1FC000..`) varies between units and uses, so another player's backup will not match exactly.
+
 ## Setup
 
 Needs `make`, `clang` (any build with the ARM target), `ld.lld`, [`uv`](https://docs.astral.sh/uv/) and

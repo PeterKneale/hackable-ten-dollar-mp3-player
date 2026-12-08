@@ -5,26 +5,47 @@ mode. README.md has the load path, commands and setup; `tools/fetch-refs.sh` get
 
 ## Status (2026-12-08)
 
-Everything builds. Nothing has run on hardware yet: the first machine (macOS) had no admin rights, and
-macOS needs root to take the player from its storage driver. Treat every hardware result as the first.
+All three bring-up steps pass on hardware (one unit, Ubuntu host with the udev rule). The player now
+boots hello world from flash. Results come from that one unit: check them again on another.
 
-## Next steps
+## Bring-up steps (all done)
 
 Before each hardware step, say what it tests. Each step is done only when its check passes.
 
 1. `./yp3 info`: done when it prints `SL6801 in ROM USB mode` and `cpuid 0x410fc241`.
+   **Passed:** cpuid 0x410fc241, desc 0x800de8, vtor 0x800000.
 2. `./yp3 run build/hello.bin`: done when the reply text is `Hello, world!`, the word at offset 0x20
    is 0, and the user confirms the panel shows "Hello, world!". Reply words: 0x20 first failing step,
    0x24 `CLK_ROOT` before init, 0x28 milliseconds taken. Step codes: 1 LCD busy at start, 2 LCD clock
    gate never acked, 10-13 LCD command/data poll timeout, 20-22 backlight PWM.
+   **Passed:** step code 0, `CLK_ROOT` 0x70, 236 ms. Panel shows "Hello," / "world!" / "from the
+   YP3", upright, backlight on.
 3. Flash boot, only with the user's go-ahead: `./yp3 backup build/backup-stock.bin` first (it
    CRC-checks itself), then `./yp3 patch build/hello-flash.bin 0xE430` and `./yp3 boot`. Done when the
    player shows the text after RESET. Restore: Down+RESET, `./yp3 flash build/backup-stock.bin`.
+   **Passed:** backup 2 MiB CRC-checked in 30 s, patch wrote only sector 0xE000 (read back and
+   matched). `./yp3 boot` refused (see Gotchas). A physical RESET without Down booted the flash image:
+   the ROM device left USB, nothing re-enumerated, and the panel redrew the text.
+
+## Next steps
+
+- Find out what the white dot near the bottom right of the panel is. It shows in photos from two
+  camera angles, so it is on the panel, not a reflection. Either a lit pixel or hello.c draws it.
+- Decide whether `op_reset` should accept the PMU values seen here (below), or keep refusing.
+- Confirm colours by eye (white text looked greenish to the webcam, likely white balance).
 
 ## Gotchas
 
-- `CLK_ROOT` in ROM USB mode is unknown. Rockbox inits the LCD only from the cold value 0x51, and
-  hello.c inits from any value. If the panel stays dark with step code 0, start from word 0x24.
+- `CLK_ROOT` in ROM USB mode read 0x70 on the first unit, not Rockbox's cold value 0x51. hello.c inits
+  from any value and the LCD came up from 0x70. If the panel stays dark with step code 0, start from
+  word 0x24.
+- `./yp3 boot` (svc `op_reset`) refuses unless PMU00 is 0x08/0x09 (ignoring bit 7) and PMU20 is 0x2F.
+  The first unit read PMU23 0x00, PMU00 0x48, PMU20 0x3C in ROM USB mode, so it refused. hello.c does
+  not touch the PMU. Do not bypass the check: press RESET (without Down) to boot flash instead.
+- The flash image is the vendor's firmware: keep backups out of git (`*.bin` is ignored) and outside
+  `build/`, which `make clean` deletes.
+- `./yp3 run` leaves the hello text on the panel, so after a flash write the screen alone does not
+  prove a flash boot. Check that the `301a:2800` device left USB after RESET too.
 - hello.c sends the byte stream that Rockbox `lcd-yp3.c` produces after `lcd_command()` reorders the
   35/44/ff/11 tail. Compare against that stream, not against its `init_data` table.
 - `payload/svc.c` is auto-rockbox's hardware-validated flash writer, kept byte-identical to upstream.
