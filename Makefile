@@ -6,9 +6,7 @@
 #
 #   make            all programs
 #   make test       host unit tests (no hardware)
-#   make screens    render the tutorial's screen images from the UI code
-#   make diagrams   render the tutorial's Manim diagrams (Docker)
-#   make docs-serve preview the tutorial site (Docker)
+#   make screens    render the player's screens to PNGs from the UI code
 
 CC   = clang
 LD   = ld.lld
@@ -72,19 +70,8 @@ test:
 screens:
 	$(MAKE) -C tests screens
 
-
-diagrams:
-	docker run --rm --user $$(id -u):$$(id -g) -v $(CURDIR)/docs:/manim \
-	    manimcommunity/manim:stable sh diagrams/render.sh
-
-# Ruby 3.1: the github-pages gem's Liquid fails on Ruby 3.2 and later
-docs-serve:
-	docker run --rm -it -p 4000:4000 -e HOME=/tmp -e BUNDLE_PATH=/tmp/bundle \
-	    -v $(CURDIR)/docs:/srv/docs -w /srv/docs ruby:3.1 \
-	    sh -c "bundle install && bundle exec jekyll serve --host 0.0.0.0"
-
 clean:
 	rm -rf $(B)
 
-.PHONY: all test screens diagrams docs-serve clean
+.PHONY: all test screens clean
 .SECONDARY:

@@ -14,6 +14,3 @@ __pycache__/
 *.wav
 *.jpg
 *.jpeg
-docs/Gemfile.lock
-docs/_site/
-docs/.jekyll-cache/

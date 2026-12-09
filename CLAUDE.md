@@ -127,5 +127,4 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
   Register addresses live in `lib/sl6801.h`; helpers (delay, pads, gates, PMU) in `lib/hw.c`.
 - The player is split by job: `main.c` (start-up, loop), `browser`, `nowplaying`, `playback`,
   `usbscreen`, `ui`, `fmt`, `testops`, `fault`. Keep screen code out of `playback.c`.
-- `PLAN.md` holds the tutorial plan and checklist. Docs are in `docs/` (Just the Docs, CC BY-SA).
 - Never commit music, cover art, vendor firmware or backups. Tests generate their own data.

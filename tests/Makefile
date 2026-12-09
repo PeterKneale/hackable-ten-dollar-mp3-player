@@ -24,14 +24,14 @@ $(B)/bad.img: mkcard.py | $(B)
 $(B):
 	mkdir -p $@
 
-# Screen images for the tutorial (docs/assets/screens), from the real UI code
+# Screen images (build/tests/screens), from the real UI code
 SCREENS_SRC = screens.c $(addprefix $(ROOT)/player/,fat.c config.c meta.c fmt.c playback.c mp3.c \
               ui.c browser.c nowplaying.c usbscreen.c) $(ROOT)/third_party/tjpgd/tjpgd.c
 .PHONY: screens
 screens: $(B)/screens $(B)/demo.img
 	mkdir -p $(B)/ppm
 	$(B)/screens $(B)/demo.img $(B)/ppm
-	uv run -q screens.py $(B)/ppm $(ROOT)/docs/assets/screens
+	uv run -q screens.py $(B)/ppm $(B)/png
 
 $(B)/screens: $(SCREENS_SRC) $(wildcard $(ROOT)/player/*.h $(ROOT)/lib/*.h) | $(B)
 	$(CC) $(CFLAGS) $(SCREENS_SRC) -o $@

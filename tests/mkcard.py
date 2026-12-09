@@ -13,7 +13,7 @@ never need real music. The image has an MBR and one FAT32 partition, like a
 real card, and Linux mounts it (sudo mount -o loop,offset=1048576,ro OUT.img).
 
 With "bad", player.cfg has an error on line 3 (for the config test). With
-"demo", it holds a made-up music library for the tutorial's screen images.
+"demo", it holds a made-up music library for the screen images.
 """
 import io
 import struct

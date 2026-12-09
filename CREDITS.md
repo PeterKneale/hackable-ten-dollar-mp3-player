@@ -12,8 +12,7 @@ This project stands on other people's reverse engineering. What came from where:
 | 5x7 font `third_party/misc-fixed/` | X11 misc-fixed 5x7 | Public domain | Converted to `lib/font5x7.h` by `tools/bdf2c.py` |
 | USB IDs `1209:0001` | [pid.codes](https://pid.codes/1209/0001/) | Test ID | For private testing only; a shipped product needs its own PID |
 
-Everything else is written for this project and is GPL-2.0-or-later. The tutorial text
-in `docs/` is CC BY-SA 4.0.
+Everything else is written for this project and is GPL-2.0-or-later.
 
 Not in the repository, ever: the vendor's flash image (back it up locally), music and
 cover art. The tests make their own data.

@@ -4,9 +4,6 @@ Bare-metal firmware and a host tool for the SL6801 "YP3" MP3 player, loaded thro
 boot ROM's USB recovery mode (`301a:2800`, serial `20201111000001`). It goes from a
 hello world to a working MP3 player with a file browser, cover art and USB drive mode.
 
-**The tutorial** walks through it one piece of hardware at a time:
-<https://peterkneale.github.io/hackable-ten-dollar-mp3-player/>
-
 ## Layout
 
 ```
@@ -16,7 +13,6 @@ player/     the MP3 player: browser, playback, FAT32, audio, USB drive, config, 
 svc/        flash and PMU service, copied unchanged from auto-rockbox
 tools/      host-side helpers: ELF to binary, font converter, ROM reader
 tests/      host tests (make test), with generated data
-docs/       the tutorial (GitHub Pages, Markdown)
 card/       a sample player.cfg for the SD card
 yp3.py      the host tool (./yp3)
 ```

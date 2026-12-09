@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]
 # ///
-"""Turn the PPM screens from tests/screens.c into PNGs for the tutorial:
+"""Turn the PPM screens from tests/screens.c into PNGs:
 each screen at 3x (sharp pixels), and a row of all of them.
 
     uv run tests/screens.py PPM_DIR OUT_DIR

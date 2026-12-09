@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Renders the player's screens on the PC for the tutorial: the real UI code
+/* Renders the player's screens on the PC: the real UI code
  * (ui.c, browser.c, nowplaying.c, usbscreen.c) draws into a framebuffer
  * here instead of the LCD, from a generated demo card (mkcard.py demo).
  * Output: one PPM per screen, 128x160, in the folder given.
