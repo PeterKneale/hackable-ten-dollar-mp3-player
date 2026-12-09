@@ -88,7 +88,7 @@ static uint32_t convert(int samples, int ch)
             int src = c < ch ? c : 0;
             int32_t a = i ? pcm[(i - 1) * ch + src] : rs_last[c];
             int32_t b = pcm[i * ch + src];
-            out[2 * n + c] = scale(a + (((b - a) * (int32_t)f) >> 16), g);
+            out[2 * n + c] = scale(a + (int32_t)(((int64_t)(b - a) * f) >> 16), g);
         }
         ++n;
         rs_phase += rs_step;
