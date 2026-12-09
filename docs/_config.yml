@@ -14,7 +14,7 @@ plugins:
   - jekyll-seo-tag
   - jekyll-include-cache
 
-color_scheme: light
+color_scheme: retro
 search_enabled: true
 heading_anchors: true
 back_to_top: true
@@ -33,6 +33,7 @@ footer_content: >-
   Text <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
   Code GPL-2.0-or-later. Not affiliated with the player's maker or the chip vendor.
 
+callouts_level: loud
 callouts:
   summary:
     title: On this page

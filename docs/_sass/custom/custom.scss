@@ -1,0 +1,100 @@
+// Retro 80s hacker styling on top of the "retro" colour scheme.
+
+// Faint CRT scanlines over everything. pointer-events off so links still work.
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.18) 3px
+  );
+}
+
+// Glowing headings with a terminal prompt on the big ones.
+.main-content {
+  h1, h2, h3 {
+    text-shadow: 0 0 6px rgba(57, 255, 20, 0.55), 0 0 18px rgba(57, 255, 20, 0.2);
+    letter-spacing: 0.02em;
+  }
+  h1 {
+    text-transform: uppercase;
+    &::before { content: "> "; color: #ff3cc7; text-shadow: 0 0 8px #ff3cc7; }
+    &::after {
+      content: "_";
+      margin-left: 0.15em;
+      animation: retro-blink 1.1s steps(1) infinite;
+    }
+  }
+  h2 {
+    border-bottom: 1px dashed #2b1d4d;
+    padding-bottom: 0.2em;
+    &::before { content: "// "; color: #00e5ff; text-shadow: none; }
+  }
+
+  a:not(.btn) {
+    text-decoration-color: rgba(255, 60, 199, 0.5);
+    &:hover { color: #00e5ff; text-shadow: 0 0 6px rgba(0, 229, 255, 0.6); }
+  }
+
+  // Diagrams and screenshots have light backgrounds: frame them in neon.
+  img {
+    border: 1px solid #ff3cc7;
+    box-shadow: 0 0 0 3px #07070d, 0 0 14px rgba(255, 60, 199, 0.45);
+    border-radius: 2px;
+  }
+
+  // Code blocks look like a terminal window.
+  div.highlighter-rouge, figure.highlight, pre.highlight {
+    border: 1px solid #2b1d4d;
+    border-left: 3px solid #00e5ff;
+  }
+  code { color: #00e5ff; }
+  pre code, .highlight code { color: inherit; }
+
+  table {
+    th { color: #39ff14; text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.05em; }
+    td, th { border-color: #2b1d4d; }
+  }
+
+  blockquote { border-left-color: #ff3cc7; }
+  hr { background: linear-gradient(90deg, #ff3cc7, #00e5ff); height: 1px; }
+}
+
+@keyframes retro-blink { 50% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .main-content h1::after { animation: none; }
+}
+
+// Sidebar: site title as a neon sign.
+.site-title {
+  color: #ff3cc7 !important;
+  text-shadow: 0 0 6px #ff3cc7, 0 0 20px rgba(255, 60, 199, 0.5);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.side-bar { border-right: 1px solid #2b1d4d; }
+.nav-list .nav-list-item .nav-list-link.active {
+  color: #39ff14;
+  text-shadow: 0 0 6px rgba(57, 255, 20, 0.6);
+  background-image: none;
+}
+.nav-list .nav-list-item .nav-list-link:hover {
+  background-image: none;
+  background: rgba(0, 229, 255, 0.07);
+}
+
+// Buttons: hard neon outline.
+.btn {
+  border: 1px solid #ff3cc7;
+  box-shadow: 0 0 10px rgba(255, 60, 199, 0.35);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+::selection { background: #ff3cc7; color: #07070d; }
