@@ -1,8 +1,12 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Read-only FAT32: MBR or bare boot sector, long file names, sorted
+ * listings, sequential reads with forward seeks. One sector cache for data
+ * and one for the FAT. Written from the Microsoft FAT32 specification. */
 #include <string.h>
 #include "fat.h"
-#include "../sd/sd.h"
+#include "sd.h"
 
-extern struct sd_card sd_card;
+#include "app.h"
 
 static uint32_t part_lba, fat_lba, data_lba, root_clus, spc, clus_bytes;
 static uint32_t sec_buf[128];               /* data sector cache */

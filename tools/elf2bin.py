@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Flatten an ELF32 LE file's allocated PROGBITS sections into a raw image from the lowest address."""
 
 import struct

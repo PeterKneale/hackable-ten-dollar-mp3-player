@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* USB mass storage for the SD card (usb.c). */
 #ifndef YP3_USB_H
 #define YP3_USB_H

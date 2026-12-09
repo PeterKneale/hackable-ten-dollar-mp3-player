@@ -1,7 +1,16 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Battery level and the software clock.
+ *
+ * Battery: ask the PMU for a conversion (register 0x47 bit 4), wait 20 ms,
+ * read 0x2E: mV = 2800 + raw * 14.173. Percent comes from the discharge and
+ * rest curves in Rockbox power-yp3.c. External power is 0x2A bit 2.
+ *
+ * Clock: the PMU's calendar ran ~1.37x fast in ROM USB mode on our unit, so
+ * the time of day is kept from the 1 MHz counter instead, set by the host.
+ */
 #include "power.h"
 #include "hw.h"
 
-#define PMU_REG_POWER_STATUS 0x2au      /* bit 2: external power */
 #define PMU_REG_BATTERY      0x2eu      /* 7-bit conversion result */
 #define PMU_REG_47           0x47u      /* bit 4: start a conversion */
 

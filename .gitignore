@@ -3,3 +3,17 @@ ref/
 .venv/
 __pycache__/
 *.bin
+
+# Music and cover art never go in the repo (tests generate their own)
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.opus
+*.webm
+*.wav
+*.jpg
+*.jpeg
+docs/Gemfile.lock
+docs/_site/
+docs/.jekyll-cache/

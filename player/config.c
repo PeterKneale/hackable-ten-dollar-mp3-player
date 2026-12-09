@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* player.cfg: "key = value" lines, '#' starts a comment, keys any case.
  *
  *   name       = text      splash_seconds = 0..10

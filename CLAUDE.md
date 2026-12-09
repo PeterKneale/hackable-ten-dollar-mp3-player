@@ -1,6 +1,6 @@
-# YP3 hello world
+# YP3
 
-Bare-metal hello world and flasher for the SL6801 "YP3" MP3 player, over its boot ROM's USB recovery
+Bare-metal firmware, MP3 player and flasher for the SL6801 "YP3" MP3 player, over its boot ROM's USB recovery
 mode. README.md has the load path, commands and setup; `tools/fetch-refs.sh` gets the upstream sources.
 
 ## Status (2026-12-08)
@@ -29,7 +29,7 @@ Before each hardware step, say what it tests. Each step is done only when its ch
 
 ## Buttons (`./yp3 keys`, passed 2026-12-08)
 
-`keys/keys.c` samples all five keys per call from SRAM; `./yp3 keys` polls it and prints changes. All
+`examples/keys/keys.c` (with `lib/keys.c`) samples all five keys per call from SRAM; `./yp3 keys` polls it and prints changes. All
 five read correctly on the first unit, using the Rockbox YP3 mapping:
 
 | Key | Source | Reading |
@@ -59,7 +59,7 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
 | Playing | Right / Left  | Next / previous (restart after 3 s)      |
 | Playing | Up/Down       | Volume, 2 dB a step                      |
 
-- Branding: `player.cfg` in the SD card root (sample in `sdcard/player.cfg`, parser in
+- Branding: `player.cfg` in the SD card root (sample in `card/player.cfg`, parser in
   `player/config.c`) sets the owner's name, the splash title, greeting and colours, the UI colours,
   start volume and backlight. No rebuild needed. Unknown keys are ignored; a bad line shows its
   number in red on the splash. The name also heads the browser's root folder.
@@ -95,11 +95,11 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
 
 ## Gotchas
 
-- `CLK_ROOT` in ROM USB mode read 0x70 on the first unit, not Rockbox's cold value 0x51. hello.c inits
+- `CLK_ROOT` in ROM USB mode read 0x70 on the first unit, not Rockbox's cold value 0x51. lcd.c inits
   from any value and the LCD came up from 0x70. If the panel stays dark with step code 0, start from
   word 0x24.
 - `./yp3 boot` (svc `op_reset`) refuses unless PMU00 is 0x08/0x09 (ignoring bit 7) and PMU20 is 0x2F.
-  The first unit read PMU23 0x00, PMU00 0x48, PMU20 0x3C in ROM USB mode, so it refused. hello.c does
+  The first unit read PMU23 0x00, PMU00 0x48, PMU20 0x3C in ROM USB mode, so it refused. Our code does
   not touch the PMU. Do not bypass the check: press RESET (without Down) to boot flash instead.
 - The flash image is the vendor's firmware: keep backups out of git (`*.bin` is ignored) and outside
   `build/`, which `make clean` deletes.
@@ -107,9 +107,9 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
   while the flash hello world runs: it never powers off, so the ROM never rechecks Down.
 - `./yp3 run` leaves the hello text on the panel, so after a flash write the screen alone does not
   prove a flash boot. Check that the `301a:2800` device left USB after RESET too.
-- hello.c sends the byte stream that Rockbox `lcd-yp3.c` produces after `lcd_command()` reorders the
+- lib/lcd.c sends the byte stream that Rockbox `lcd-yp3.c` produces after `lcd_command()` reorders the
   35/44/ff/11 tail. Compare against that stream, not against its `init_data` table.
-- `payload/svc.c` is auto-rockbox's hardware-validated flash writer, kept byte-identical to upstream.
+- `svc/svc.c` is auto-rockbox's hardware-validated flash writer, kept byte-identical to upstream.
   It fits its 0xA00-byte window only with the Makefile's current flags (`-Os`, no
   `-ffunction-sections`).
 - All flash access goes through svc ops. The ROM's own flash commands (2-8, 0x82) hang because the
@@ -120,3 +120,12 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
 - The YP3 drivers to crib from are in `ref/rockbox/firmware/target/arm/sl6801/yp3/`, with SoC
   registers in `ref/rockbox/firmware/export/sl6801.h`. The ROM protocol is in
   `ref/smartlink_flash/smtlink_dump.c`.
+
+## Layout and conventions (2026-12-09)
+
+- `lib/` is shared by every program and compiled per program (Makefile: `build/<program>/...`).
+  Register addresses live in `lib/sl6801.h`; helpers (delay, pads, gates, PMU) in `lib/hw.c`.
+- The player is split by job: `main.c` (start-up, loop), `browser`, `nowplaying`, `playback`,
+  `usbscreen`, `ui`, `fmt`, `testops`, `fault`. Keep screen code out of `playback.c`.
+- `PLAN.md` holds the tutorial plan and checklist. Docs are in `docs/` (Just the Docs, CC BY-SA).
+- Never commit music, cover art, vendor firmware or backups. Tests generate their own data.

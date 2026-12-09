@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The player runs from SRAM at 0x840000. In ROM USB mode the ROM uses
  * 0x800000-0x806000 and 0x830000-0x83c000; 0x83c000-0x880000 is free, so the
  * host loads the image here. 0x83c000-0x840000 is the host's test mailbox. */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Read-only FAT32 on the SD card: mount, list a folder, read a file in order. */
 #ifndef YP3_FAT_H
 #define YP3_FAT_H

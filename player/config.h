@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Branding read from player.cfg in the SD card's root folder. */
 #ifndef YP3_CONFIG_H
 #define YP3_CONFIG_H

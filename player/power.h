@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Battery and calendar clock, both in the PMU (Rockbox power-yp3.c,
  * rtc-yp3.c). */
 #ifndef YP3_POWER_H

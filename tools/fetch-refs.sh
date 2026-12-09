@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Clone the upstream projects this repo draws on into ref/, at the commits it was written against.
 set -e
 cd "$(dirname "$0")/.." && mkdir -p ref && cd ref

@@ -1,0 +1,7 @@
+5x7-ascii.bdf: printable ASCII (0x20-0x7E) of the X11 misc-fixed 5x7 font,
+from https://gitlab.freedesktop.org/xorg/font/misc-misc/-/raw/master/5x7.bdf
+(sha256 57197fb80351bd95d00110eb710158706cca883f517bdf3c4db373332ef894ca).
+
+Licence, from the font's COPYRIGHT property: "Public domain font. Share and enjoy."
+
+lib/font5x7.h is generated from it by tools/bdf2c.py.

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The few C library functions the player and minimp3 need. The compiler may
  * also emit calls to these for struct copies and zeroing. */
 #include <stdint.h>

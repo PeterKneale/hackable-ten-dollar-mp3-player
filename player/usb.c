@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* USB mass storage (bulk-only transport, SCSI) for the SD card, polled.
  *
  * The controller is a Mentor MUSB core at 0x40040000 (Rockbox
@@ -9,9 +10,9 @@
 #include <string.h>
 #include "usb.h"
 #include "hw.h"
-#include "../sd/sd.h"
+#include "sd.h"
 
-extern struct sd_card sd_card;
+#include "app.h"
 
 #define USB_BASE 0x40040000u
 #define R8(o)  (*(volatile uint8_t *)(uintptr_t)(USB_BASE + (o)))

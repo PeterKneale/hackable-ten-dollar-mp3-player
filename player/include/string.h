@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Freestanding subset for minimp3 and the player (player/libc.c). */
 #ifndef YP3_STRING_H
 #define YP3_STRING_H

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* 44.1 kHz stereo 16-bit output: codec open (Rockbox audiohw-yp3.c order),
  * DMA channel 2 to the DAC, fed from a ring by the DMA interrupt. */
 #ifndef YP3_AUDIO_H

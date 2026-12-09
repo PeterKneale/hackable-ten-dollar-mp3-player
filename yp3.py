@@ -1,7 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """YP3 (SL6801) host tool: talks to the boot ROM's USB recovery mode (301a:2800).
 
-Protocol from smartlink_flash/smtlink_dump.c; flash/PMU service from auto-rockbox
-(payload/svc.c and targets/yp3/rom.py). Enter ROM USB: power off, hold Down, press RESET.
+The vendor SCSI commands (CDB 0xC0: write RAM, run RAM) were documented by
+smartlink_flash (smtlink_dump.c); the flash/PMU service is auto-rockbox's
+(svc/svc.c, targets/yp3/rom.py). No code is copied from smartlink_flash.
+Enter ROM USB: power off, hold Down, press RESET.
 """
 
 from __future__ import annotations
@@ -25,9 +28,9 @@ CBW_SIG, CSW_SIG = 0x43425355, 0x53425355
 CMD_WRITERAM, CMD_RUNRAM = 9, 10
 USB_DESC = 0x800DE8                  # ROM USB descriptor; reply buffer at +8, length at +6
 ROM_READ_CODE = USB_DESC + 8 + 64    # where the tiny ROM-side memory reader goes
-# memcpy(desc+8, cdb.len, cbw.data_len): smtlink_dump's dump_mem stub for the SL6801
-ROM_READ_STUB = struct.pack("<9H", 0xF8D4, 0x2210, 0xF8D4, 0x1219, 0x80E2,
-                            0xF640, 0x332B, 0xF104, 0x0008) + struct.pack("<H", 0x4718)
+# Copies cbw.data_len bytes from the address in the CDB's length field to the reply buffer:
+# tools/romread.S, assembled (llvm-objdump -d to check)
+ROM_READ_STUB = bytes.fromhex("d4f81022d4f81912e28004f108002ab111f8013b00f8013b013af8e77047")
 
 SVC_LOAD, ARGS, RESULT, STAGE = 0x806000, 0x806C00, 0x806C40, 0x807000
 SVC_MAGIC, REPLY_MAGIC = 0x56533359, 0x50523359

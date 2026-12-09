@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Two entries at fixed offsets from the load address (0x840000):
  *   +0  test: called by the ROM's RUNRAM with r4 = USB descriptor; runs one
  *       test op on our own stack, writes a 64-byte reply and returns.

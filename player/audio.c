@@ -1,3 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Audio out: the SoC's codec at 44.1 kHz stereo, fed by DMA channel 2 from a
+ * ring of 1024-frame chunks; the DMA interrupt (IRQ 62) moves to the next
+ * chunk. Codec power-up order, PLL and DAC values follow the Rockbox YP3
+ * port (audiohw-yp3.c, pcm-yp3.c). Verified by ear on our unit (2026-12-09).
+ */
 #include "hw.h"
 #include "audio.h"
 
@@ -6,7 +12,6 @@
 #define GATE_DMA        0x21u
 #define GATE_CODEC      0x25u
 #define GATE_TRIM       0x58u
-#define CLK_SEL_ENABLE  1u
 #define CLK_SEL_13      0x40080088u
 #define CLK_SEL_1B      0x400800dcu
 #define CLK_AUDIO_PLL0  0x40080010u
@@ -60,7 +65,9 @@
 #define NVIC_IPR(n)     (0xE000E400u + (n))
 
 /* Ring: RING_FRAMES stereo frames, played in CHUNK_FRAMES pieces */
-#define RING_FRAMES     16384u      /* 371 ms */
+/* 278 ms. Not a power of two: rd/wr are reset by audio_flush() at every
+ * track, so their 2^32 wrap (27 h of one track) is never reached. */
+#define RING_FRAMES     12288u
 #define CHUNK_FRAMES    1024u       /* 23 ms, 4 KiB */
 static uint32_t ring[RING_FRAMES] __attribute__((aligned(16)));
 static volatile uint32_t wr, rd;        /* frame counters, wrap freely */
