@@ -31,7 +31,7 @@ $(B)/sd-%.o: sd/%.S | $(B)
 PCFLAGS = --target=arm-none-eabi -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 \
           -O2 -ffreestanding -fno-builtin -nostdlib -Wall -Wextra -Iplayer/include
 PLAYER_SRC = player/main.c player/audio.c player/fat.c player/keys.c player/hw.c player/libc.c \
-             player/mp3.c hello/lcd.c sd/sd.c
+             player/mp3.c player/config.c player/power.c player/usb.c hello/lcd.c sd/sd.c
 PLAYER_OBJ = $(B)/player-start.o $(patsubst %.c,$(B)/p-%.o,$(subst /,-,$(PLAYER_SRC)))
 $(B)/p-player-%.o: player/%.c | $(B)
 	$(CC) $(PCFLAGS) -c $< -o $@

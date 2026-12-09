@@ -18,5 +18,6 @@ int gate_on(uint32_t id);
 void gate_off(uint32_t id);
 /* PMU bridge read (svc.c), 0 = ok */
 int pmu_read(uint32_t index, uint32_t *value);
+int pmu_write(uint32_t index, uint32_t value);
 
 #endif

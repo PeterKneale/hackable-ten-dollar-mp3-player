@@ -24,6 +24,7 @@ static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | 
 
 int fat_mount(void)
 {
+    sec_buf_lba = fat_buf_lba = 0xffffffffu;    /* the card may have changed (USB) */
     int rc = read_sector(0);
     if (rc)
         return rc;

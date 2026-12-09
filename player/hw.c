@@ -4,6 +4,7 @@
 #define CLK_GATE_REQ(id) (0x40080070u + 4u * ((id) / 32u))
 #define GPIO_BANK(b)    (0x40081000u + 0x40u * (b))
 #define PMU_CMD         0x40085104u
+#define PMU_OUT         0x40085108u
 #define PMU_IN          0x4008510cu
 #define PMU_STATUS      0x40085110u
 #define PMU_START       0x80000000u
@@ -52,9 +53,9 @@ void gate_off(uint32_t id)
     REG(CLK_GATE_REQ(id)) &= ~bit;
 }
 
-int pmu_read(uint32_t index, uint32_t *value)
+/* One bridge transfer: 0 = done, else the step that failed. */
+static int pmu_xfer(uint32_t cmd)
 {
-    uint32_t cmd = (index << 8) | 0x40000061u;
     if ((REG(PMU_CMD) & PMU_START) || (REG(PMU_STATUS) & 0xf000u))
         return 1;
     REG(PMU_CMD) = cmd;
@@ -68,8 +69,21 @@ int pmu_read(uint32_t index, uint32_t *value)
             continue;
         if (v != cmd)
             return 3;
-        *value = REG(PMU_IN) & 0xffu;
         return (REG(PMU_STATUS) & 0xf000u) ? 4 : 0;
     }
     return 5;
+}
+
+int pmu_read(uint32_t index, uint32_t *value)
+{
+    int rc = pmu_xfer((index << 8) | 0x40000061u);
+    if (!rc)
+        *value = REG(PMU_IN) & 0xffu;
+    return rc;
+}
+
+int pmu_write(uint32_t index, uint32_t value)
+{
+    REG(PMU_OUT) = value & 0xffu;
+    return pmu_xfer((index << 8) | 0x40000060u);
 }

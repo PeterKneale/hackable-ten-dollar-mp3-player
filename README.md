@@ -23,6 +23,8 @@ Enter ROM USB: power off, hold **Down**, press **RESET**. `./yp3` builds first, 
 ./yp3 keys                                  # button test: prints each key press (SRAM only)
 ./yp3 sd                                    # SD card check: init, MBR, boot sector (SRAM only)
 ./yp3 player                                # MP3 browser and player from the SD card (SRAM only)
+                                            #   personalise it with sdcard/player.cfg on the card;
+                                            #   "Connect to PC" makes the card a USB drive
 ./yp3 backup build/backup-stock.bin         # whole flash, CRC-checked: do this before any write
 ./yp3 patch build/hello-flash.bin 0xE430    # hello world as the boot firmware (replaces stock)
 ./yp3 boot                                  # reset into flash

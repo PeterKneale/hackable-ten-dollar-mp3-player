@@ -59,6 +59,22 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
 | Playing | Right / Left  | Next / previous (restart after 3 s)      |
 | Playing | Up/Down       | Volume, 2 dB a step                      |
 
+- Branding: `player.cfg` in the SD card root (sample in `sdcard/player.cfg`, parser in
+  `player/config.c`) sets the owner's name, the splash title, greeting and colours, the UI colours,
+  start volume and backlight. No rebuild needed. Unknown keys are ignored; a bad line shows its
+  number in red on the splash. The name also heads the browser's root folder.
+- Status bar (both screens): clock set from the PC's local time by `./yp3 player` (mailbox "TIME"
+  at 0x83C000) and kept by the 1 MHz counter, and a battery icon from PMU 0x2E after a conversion
+  request (PMU 0x47 bit 4, 20 ms), mapped with Rockbox's measured curves; "+" = external power.
+  The PMU calendar RTC (0x40085004/08) is not used: in ROM USB mode it ran 32 s in 23.4 s (~1.37x
+  fast, slow-clock word P+0x84 = 0x8000); Rockbox fixes it with a board set-up we do not run.
+- USB drive: at the top level, with a cable in, the first entry is "Connect to PC" (`player/usb.c`,
+  polled PIO MUSB, bulk-only SCSI, 1209:0001). Eject on the PC (START STOP UNIT) or Left returns to
+  the list and remounts the card. Verified 2026-12-09: 256 KB written read back identical after
+  reconnect. EP1 bulk packets are 32 bytes: after the ROM, EP1 IN holds only 32 (a 36-byte INQUIRY
+  wrapped) and MUSB FIFO sizing (0x62-0x67) changed nothing. Reads ~0.85 MB/s, writes ~200 KB/s
+  (single-block CMD24). Linux counts free space by reading the whole FAT on the first statfs: 37 s
+  on a 256 GB card, so file managers hang that long after connecting.
 - `./yp3 player-test list|tone|decode` runs single ops inside the ROM handler for debugging.
 - `./yp3 sd` checks the card (CMD init, MBR and boot sector).
 - Memory: ROM uses 0x800000-0x806000 and 0x830000-0x83C000. Player 0x840000, stack top 0x880000,
@@ -71,7 +87,8 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
 ## Next steps
 
 - Install the player to flash so it starts at power on (ask before writing flash, back up first).
-- Keep USB answered (or detach it) while the player runs; the PC currently logs enumeration errors.
+- USB: the ROM device stays attached but unanswered until "Connect to PC" (enumeration errors in the
+  PC's log). Faster transfers: 64-byte EP1 FIFOs, USB DMA, multi-block SD writes (CMD25).
 - Natural sort order in the browser.
 - Decide whether `op_reset` should accept the PMU values seen here (below), or keep refusing.
 - Confirm colours by eye (white text looked greenish to the webcam, likely white balance).

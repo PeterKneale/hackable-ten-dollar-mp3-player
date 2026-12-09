@@ -451,6 +451,10 @@ def main() -> None:
             player_test(rom, args.test, args.dir, not args.all)
         elif args.cmd == "player":
             load_player(rom)
+            # Set the player's clock from this PC's local time (mailbox "TIME").
+            t = time.localtime()
+            rom.write_ram(PLAYER_ARGS, struct.pack("<8I", 0x454D4954, t.tm_year, t.tm_mon, t.tm_mday,
+                                                   t.tm_hour, t.tm_min, t.tm_sec, (t.tm_wday + 1) % 7))
             rom.exec_noreturn(PLAYER_BASE + 4 | 1)
             print("player started: the device has left ROM USB mode (Down+RESET to return)")
         elif args.cmd == "read32":

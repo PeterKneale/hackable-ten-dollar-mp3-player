@@ -48,6 +48,7 @@
 #define SD_DMA_DESC   0x40003088u
 #define SD_DMA_STATUS 0x4000308cu
 #define SD_DMA_IEN    0x40003090u
+#define SD_DMA_TX_DONE (1u << 0)
 #define SD_DMA_RX_DONE (1u << 1)
 #define SD_DMA_STATUS_BIT13 (1u << 13)
 #define SD_REG_100    0x40003100u
@@ -68,6 +69,7 @@
 #define CMD13  0x254du
 #define CMD16  0x2550u
 #define CMD17  0x2351u
+#define CMD24  0x2758u
 #define ACMD41 0x2569u
 #define CMD55  0x2577u
 
@@ -404,8 +406,8 @@ static void dma_stop(void)
         REG(SD_DMA_STATUS) = status;
 }
 
-/* dma_transfer() for one block, read only */
-int sd_read(const struct sd_card *card, uint32_t lba, void *buf)
+/* dma_transfer() for one block: CMD17 read or CMD24 write */
+static int xfer(const struct sd_card *card, uint32_t lba, void *buf, int write)
 {
     uint32_t r = 0, seen = 0, n;
     int rc, moved = 0;
@@ -425,7 +427,8 @@ int sd_read(const struct sd_card *card, uint32_t lba, void *buf)
     REG(SD_DMA_IEN) = 3u;
     REG(SD_DMA_DESC) = (uint32_t)(uintptr_t)dma_desc;
     REG(SD_CTRL) |= SD_CTRL_DMA;
-    rc = command(CMD17, 17, card->sector_addressed ? lba : lba << 9, &r);
+    rc = command(write ? CMD24 : CMD17, write ? 24u : 17u,
+                 card->sector_addressed ? lba : lba << 9, &r);
     if (rc) {
         dma_stop();
         REG(SD_REG_100) &= ~SD_REG_100_BIT1;
@@ -444,7 +447,7 @@ int sd_read(const struct sd_card *card, uint32_t lba, void *buf)
         uint32_t status = REG(SD_DMA_STATUS);
         if (status)
             REG(SD_DMA_STATUS) = status;
-        if (status & SD_DMA_RX_DONE)
+        if (status & (write ? SD_DMA_TX_DONE : SD_DMA_RX_DONE))
             moved = 1;
         if (moved && seen)
             break;
@@ -456,5 +459,28 @@ int sd_read(const struct sd_card *card, uint32_t lba, void *buf)
     if (rc)
         return rc;
     REG(SD_EVENT) = REG(SD_EVENT) & ~SD_EVENT_KEEP;
+    if (write) {
+        /* Card busy programming: CMD13 until READY + TRAN, >= 1 s budget. */
+        for (n = 0;; ++n) {
+            if (n == 10000u)
+                return SD_E_TIMEOUT;
+            rc = command(CMD13, 13, card->rca << 16, &r);
+            if (rc)
+                return rc;
+            if ((r & R1_READY) && R1_STATE(r) == R1_STATE_TRAN)
+                break;
+            delay_us(100);
+        }
+    }
     return controller_idle() ? SD_OK : SD_E_STATE;
+}
+
+int sd_read(const struct sd_card *card, uint32_t lba, void *buf)
+{
+    return xfer(card, lba, buf, 0);
+}
+
+int sd_write(const struct sd_card *card, uint32_t lba, const void *buf)
+{
+    return xfer(card, lba, (void *)(uintptr_t)buf, 1);
 }

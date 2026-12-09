@@ -1,4 +1,4 @@
-/* SL6801 SD host, read only: card discovery and single-block reads. */
+/* SL6801 SD host: card discovery, single-block reads and writes. */
 #ifndef YP3_SD_H
 #define YP3_SD_H
 #include <stdint.h>
@@ -21,5 +21,7 @@ struct sd_card {
 int sd_init(struct sd_card *card);
 /* Read one 512-byte sector into buf, which must be word-aligned. */
 int sd_read(const struct sd_card *card, uint32_t lba, void *buf);
+/* Write one sector from buf (word-aligned); waits until the card is done. */
+int sd_write(const struct sd_card *card, uint32_t lba, const void *buf);
 
 #endif

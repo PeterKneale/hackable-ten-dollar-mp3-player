@@ -12,6 +12,9 @@
 #include "keys.h"
 #include "audio.h"
 #include "fat.h"
+#include "config.h"
+#include "power.h"
+#include "usb.h"
 #include "../sd/sd.h"
 #include "../hello/lcd.h"
 #include "../third_party/minimp3/minimp3.h"
@@ -19,8 +22,15 @@
 struct sd_card sd_card;
 
 /* ---- colours and text helpers ---------------------------------------- */
-static const uint16_t BG = 0x0010, FG = 0xffff, DIM = 0x8410, HI = 0xffe0,
-                      SEL_BG = 0x041f, BAR = 0x07e0, ERR = 0xf800;
+/* All but ERR come from player.cfg (config.c holds the defaults). */
+#define BG     cfg.background
+#define FG     cfg.text
+#define DIM    cfg.dim
+#define HI     cfg.accent
+#define SEL_BG cfg.highlight
+#define BAR    cfg.bar
+#define HEAD   cfg.header
+static const uint16_t ERR = 0xf800;
 
 static void put_hex(char *s, uint32_t v)
 {
@@ -231,6 +241,72 @@ static int paused;
 static uint32_t shown_secs = 0xffffffffu;
 static int audio_ok;
 
+/* ---- status bar: clock and battery, right of the header ------------- */
+#define STATUS_X 70                 /* header text stops before this */
+static int batt_mv, batt_power = -1;
+static uint32_t batt_next;
+static int shown_min = -1, shown_pct = -1, shown_power = -1;
+
+static void draw_statusbar(void)
+{
+    struct clock_time t;
+    char c[8] = "--:--", *p = c;
+    clock_read(&t);
+    if (t.year >= 2025) {           /* never set reads 2000 */
+        unsigned h = t.hour;
+        if (!cfg.clock_24h)
+            h = h % 12u ? h % 12u : 12u;
+        if (h >= 10 || cfg.clock_24h)
+            *p++ = (char)('0' + h / 10u);
+        *p++ = (char)('0' + h % 10u);
+        *p++ = ':';
+        *p++ = (char)('0' + t.min / 10u);
+        *p++ = (char)('0' + t.min % 10u);
+        *p = 0;
+    }
+    shown_min = t.year >= 2025 ? t.hour * 60 + t.min : -2;
+    int pct = batt_mv ? battery_percent(batt_mv, batt_power) : -1;
+    shown_pct = pct;
+    shown_power = batt_power;
+
+    const uint32_t bx = W - 18, by = 2;     /* battery: 14x8 body, 2x4 nub */
+    fill(STATUS_X, 0, W - STATUS_X, 12, HEAD);
+    text(bx - 9 - text_width(c, 1), 2, c, 1, FG, HEAD);
+    if (batt_power > 0)
+        text(bx - 7, 2, "+", 1, BAR, HEAD);
+    fill(bx, by, 14, 1, FG);
+    fill(bx, by + 7, 14, 1, FG);
+    fill(bx, by, 1, 8, FG);
+    fill(bx + 13, by, 1, 8, FG);
+    fill(bx + 14, by + 2, 2, 4, FG);
+    if (pct >= 0) {
+        uint32_t w = (uint32_t)(pct * 12 + 50) / 100;
+        uint16_t col = pct > 30 ? BAR : pct > 10 ? HI : ERR;
+        if (w)
+            fill(bx + 1, by + 1, w, 6, col);
+    }
+}
+
+/* Battery every 30 s (a reading takes ~22 ms), clock each minute. */
+static void status_poll(int force)
+{
+    uint32_t t = now_us();
+    if (force || (int32_t)(t - batt_next) >= 0) {
+        batt_next = t + 30000000u;
+        int mv = battery_mv();
+        int pw = external_power();
+        if (mv) /* smooth: playback load makes single readings jumpy */
+            batt_mv = batt_mv && pw == batt_power ? (batt_mv * 3 + mv) / 4 : mv;
+        batt_power = pw;
+    }
+    struct clock_time c;
+    clock_read(&c);
+    int m = c.year >= 2025 ? c.hour * 60 + c.min : -2;
+    int pct = batt_mv ? battery_percent(batt_mv, batt_power) : -1;
+    if (force || m != shown_min || pct != shown_pct || batt_power != shown_power)
+        draw_statusbar();
+}
+
 static void draw_row(int i)
 {
     int r = i - top;
@@ -243,18 +319,20 @@ static void draw_row(int i)
         return;
     char name[24];
     unsigned k = 0;
-    if (entries[i].is_dir)
+    if (entries[i].is_dir == 1)
         name[k++] = '>';
     for (unsigned j = 0; k < 21 && entries[i].name[j]; ++j)
         name[k++] = entries[i].name[j];
     name[k] = 0;
-    text(2, y + 1, name, 1, entries[i].is_dir ? HI : FG, bg);
+    text(2, y + 1, name, 1, entries[i].is_dir == 2 ? BAR : entries[i].is_dir ? HI : FG, bg);
 }
 
 static void draw_list(void)
 {
-    fill(0, 0, W, LIST_Y - 2, 0x0000);
-    text_fit(2, 2, dir_depth ? dir_name[dir_depth] : "SD card", 21, HI, 0x0000);
+    fill(0, 0, W, LIST_Y - 2, HEAD);
+    text_fit(2, 2, dir_depth ? dir_name[dir_depth] : cfg.name[0] ? cfg.name : "SD card",
+             (STATUS_X - 4) / 6, HI, HEAD);
+    draw_statusbar();
     fill(0, LIST_Y - 2, W, 2, BG);
     if (!n_entries) {
         fill(0, LIST_Y, W, H - LIST_Y, BG);
@@ -287,7 +365,16 @@ static void load_dir(uint32_t cluster)
 {
     fill(0, LIST_Y, W, H - LIST_Y, BG);
     text(4, 60, "Reading...", 1, DIM, BG);
-    n_entries = fat_list(cluster, entries, MAX_ENTRIES, ".mp3");
+    /* At the top level, with a USB cable in, the first entry is "Connect
+     * to PC" (is_dir 2): the card as a USB drive. */
+    int usb = !dir_depth && external_power();
+    n_entries = fat_list(cluster, entries + usb, MAX_ENTRIES - usb, ".mp3");
+    if (n_entries >= 0 && usb) {
+        memset(&entries[0], 0, sizeof entries[0]);
+        strcpy(entries[0].name, "Connect to PC");
+        entries[0].is_dir = 2;
+        ++n_entries;
+    }
     if (n_entries < 0) {
         message("SD read failed", "", (uint32_t)n_entries);
         n_entries = 0;
@@ -331,7 +418,7 @@ static void draw_player(void)
 {
     char line[24], *p;
     fill(0, 0, W, H, BG);
-    fill(0, 0, W, 12, 0x0000);
+    fill(0, 0, W, 12, HEAD);
     /* position in folder: count files only */
     int idx = 0, total = 0;
     for (int i = 0; i < n_entries; ++i)
@@ -343,8 +430,8 @@ static void draw_player(void)
     p = put_uint(line, (uint32_t)idx);
     *p++ = '/';
     put_uint(p, (uint32_t)total);
-    text(2, 2, "Now playing", 1, HI, 0x0000);
-    text(W - 2 - text_width(line, 1), 2, line, 1, DIM, 0x0000);
+    text(2, 2, line, 1, HI, HEAD);
+    draw_statusbar();
     const char *n = entries[cur].name;
     for (int l = 0; l < 5 && *n; ++l, n += strlen(n) > 21 ? 21 : strlen(n))
         text_fit(2, 18 + 10 * (uint32_t)l, n, 21, FG, BG);
@@ -390,12 +477,98 @@ static void stop_playback(void)
     draw_list();
 }
 
+/* ---- USB drive -------------------------------------------------------- */
+static uint32_t usb_prev_keys;
+static uint32_t usb_shown_r = 0xffffffffu, usb_shown_w, usb_shown_conn;
+
+/* Sectors as "512 KB", "1.5 MB" or "2.0 GB" (1024-based, one decimal). */
+static char *put_size(char *p, uint32_t sectors)
+{
+    static const char *const unit[] = {" KB", " MB", " GB"};
+    uint32_t v = sectors / 2u, frac = 0;        /* KB */
+    int u = 0;
+    while (v >= 1024u && u < 2) {
+        frac = (v % 1024u) * 10u / 1024u;
+        v /= 1024u;
+        ++u;
+    }
+    p = put_uint(p, v);
+    if (u) {
+        *p++ = '.';
+        *p++ = (char)('0' + frac);
+    }
+    strcpy(p, unit[u]);
+    return p + 3;
+}
+
+static void usb_draw_counts(void)
+{
+    char line[24];
+    if (usb_stats.read == usb_shown_r && usb_stats.written == usb_shown_w)
+        return;
+    usb_shown_r = usb_stats.read;
+    usb_shown_w = usb_stats.written;
+    fill(0, 96, W, 22, BG);
+    strcpy(put_size(line, usb_stats.read), " read");
+    text(4, 96, line, 1, DIM, BG);
+    strcpy(put_size(line, usb_stats.written), " written");
+    text(4, 108, line, 1, DIM, BG);
+}
+
+/* Polled ~10 times a second by usb_msc_run(): Left leaves, as does
+ * pulling the cable. */
+static int usb_keep_going(void)
+{
+    uint32_t k = keys_read();
+    int left = (k & K_LEFT) && !(usb_prev_keys & K_LEFT);
+    usb_prev_keys = k;
+    usb_draw_counts();
+    if (usb_stats.configured != usb_shown_conn) {
+        usb_shown_conn = usb_stats.configured;
+        fill(0, 60, W, 10, BG);
+        text(4, 60, usb_shown_conn ? "Connected" : "Waiting for PC...", 1,
+             usb_shown_conn ? BAR : DIM, BG);
+    }
+    return !left && external_power();
+}
+
+static void usb_mode(void)
+{
+    audio_flush();
+    audio_amp(0);
+    fill(0, 0, W, H, BG);
+    fill(0, 0, W, 12, HEAD);
+    text(2, 2, "USB drive", 1, HI, HEAD);
+    draw_statusbar();
+    text(4, 30, "The SD card is now", 1, FG, BG);
+    text(4, 40, "a drive on the PC.", 1, FG, BG);
+    text(4, 60, "Waiting for PC...", 1, DIM, BG);
+    text(4, 130, "Eject it on the PC,", 1, DIM, BG);
+    text(4, 140, "or press < to leave.", 1, DIM, BG);
+    usb_prev_keys = keys_read();
+    usb_shown_r = 0xffffffffu;
+    usb_shown_conn = 0;
+    usb_draw_counts();
+    usb_msc_run(usb_keep_going);
+    fill(0, 0, W, H, BG);
+    text(4, 60, "Reading card...", 1, FG, BG);
+    int rc = fat_mount();
+    if (rc) {
+        message("Card not FAT32", "", (uint32_t)rc);
+        delay_us(3000000);
+    }
+    dir_depth = 0;
+    load_dir(dir_stack[0] = fat_root());
+}
+
 static void open_selected(void)
 {
     if (!n_entries)
         return;
     struct fat_entry *e = &entries[sel];
-    if (e->is_dir) {
+    if (e->is_dir == 2) {
+        usb_mode();
+    } else if (e->is_dir) {
         if (dir_depth + 1 >= 8)
             return;
         dir_stack[++dir_depth] = e->cluster ? e->cluster : fat_root();
@@ -404,6 +577,36 @@ static void open_selected(void)
     } else if (audio_ok) {
         start_track(sel);
     }
+}
+
+/* Centred line, at scale 2 when it fits, else scale 1 cut to the width. */
+static uint32_t centred(uint32_t y, const char *s, int big, uint16_t fg, uint16_t bg)
+{
+    uint32_t sc = big && text_width(s, 2) <= W - 4 ? 2 : 1;
+    if (sc == 1 && text_width(s, 1) > W - 4) {
+        text_fit(2, y, s, 21, fg, bg);
+        return y + 10;
+    }
+    text((W - text_width(s, sc)) / 2, y, s, sc, fg, bg);
+    return y + 8 * sc + 4;
+}
+
+static void splash(int cfg_rc)
+{
+    fill(0, 0, W, H, cfg.splash_bg);
+    uint32_t y = 56;
+    if (cfg.title[0])
+        y = centred(y, cfg.title, !cfg.name[0], cfg.splash_text, cfg.splash_bg) + 4;
+    if (cfg.name[0])
+        y = centred(y, cfg.name, 1, cfg.splash_name, cfg.splash_bg) + 4;
+    if (cfg.greeting[0])
+        centred(y, cfg.greeting, 0, cfg.splash_text, cfg.splash_bg);
+    if (cfg_rc < 0) {
+        char m[24] = "player.cfg line ";
+        put_uint(m + strlen(m), (uint32_t)-cfg_rc);
+        centred(H - 14, m, 0, ERR, cfg.splash_bg);
+    }
+    delay_us(cfg_rc < 0 && cfg.splash_ms < 3000 ? 3000000u : cfg.splash_ms * 1000u);
 }
 
 static void player(void)
@@ -425,12 +628,27 @@ static void player(void)
         for (;;)
             ;
     }
+    /* yp3.py leaves the PC's local time in the mailbox ("TIME"). */
+    volatile uint32_t *mb = (volatile uint32_t *)0x83c000u;
+    if (mb[0] == 0x454d4954u) {
+        struct clock_time ct = {.year = (uint16_t)mb[1], .month = (uint8_t)mb[2],
+                                .day = (uint8_t)mb[3], .hour = (uint8_t)mb[4],
+                                .min = (uint8_t)mb[5], .sec = (uint8_t)mb[6],
+                                .wday = (uint8_t)mb[7]};
+        clock_write(&ct);
+        mb[0] = 0;
+    }
+    int cfg_rc = config_load(entries, MAX_ENTRIES);
+    volume = cfg.volume;
+    backlight(cfg.backlight);
+    splash(cfg_rc);
     rc = audio_init();
     audio_ok = !rc;
     if (rc) {
         message("Audio init failed", "browsing only", (uint32_t)rc);
         delay_us(2000000);
     }
+    status_poll(1);                 /* first battery reading before the list */
     dir_stack[0] = fat_root();
     load_dir(dir_stack[0]);
 
@@ -460,6 +678,7 @@ static void player(void)
                 draw_time();
         }
 
+        status_poll(0);
         uint32_t k = keys_read(), t = now_us();
         uint32_t down = k & ~prev, up = prev & ~k;
         if (k != prev)
@@ -474,8 +693,14 @@ static void player(void)
                 move_sel(-1);
             if ((down | (rep ? k : 0)) & K_DOWN)
                 move_sel(1);
-            if (down & (K_RIGHT | K_CENTRE))
+            if (down & (K_RIGHT | K_CENTRE)) {
                 open_selected();
+                /* The press that opened the track is still held: ignore
+                 * Centre until it is released, so its release (or a long
+                 * hold) is not taken as pause or stop. */
+                if (k & K_CENTRE)
+                    centre_long = 1;
+            }
             if ((down & K_LEFT) && dir_depth) {
                 --dir_depth;
                 load_dir(dir_stack[dir_depth]);
@@ -582,7 +807,8 @@ void test_main(uint32_t desc)
     } else if (op == 2u) {                          /* 1 s, 440 Hz, -30 dB, blocking */
         rc = audio_init();
         if (!rc) {
-            static int16_t tone[2205 * 2];      /* 50 ms = 22 whole cycles: loops cleanly */
+            int16_t *tone = out;    /* 2205 frames (fits out[]), 50 ms = 22 whole cycles */
+            _Static_assert(sizeof out >= 2205 * 4, "tone fits out[]");
             float c = 1.0f, s = 0.0f, dc = 0.99950146f, ds = 0.03134493f; /* 2*pi*440/44100 */
             for (int i = 0; i < 2205; ++i) {
                 int16_t v = (int16_t)(s * 1036.0f);  /* -30 dBFS */

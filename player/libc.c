@@ -62,3 +62,11 @@ void __aeabi_memset(void *d, size_t n, int c) { memset(d, c, n); }
 void __aeabi_memset4(void *d, size_t n, int c) { memset(d, c, n); }
 void __aeabi_memclr(void *d, size_t n) { memset(d, 0, n); }
 void __aeabi_memclr4(void *d, size_t n) { memset(d, 0, n); }
+
+char *strcpy(char *d, const char *s)
+{
+    char *r = d;
+    while ((*d++ = *s++))
+        ;
+    return r;
+}
