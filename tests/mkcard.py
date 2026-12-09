@@ -25,6 +25,7 @@ SECTOR = 512
 PART_LBA = 2048                     # 1 MiB in, as card formatters do
 SECTORS = 70000 + PART_LBA          # just over FAT32's 65525-cluster minimum
 RESERVED, NFATS = 32, 2
+DIR_BYTES = 2 * SECTOR              # subfolders; the root is one cluster
 
 
 # ---- test files -----------------------------------------------------------
@@ -134,7 +135,7 @@ class Fat32:
                                          0, 0, cluster & 0xFFFF, size)
 
     def mkdir(self, parent: int, name: str) -> int:
-        c = self.alloc(SECTOR)
+        c = self.alloc(DIR_BYTES)       # two clusters: the reader must follow the chain
         self.dirs[c] = [self.short_entry(b".          ", 0x10, c),
                         self.short_entry(b"..         ", 0x10, 0 if parent == 2 else parent)]
         self.add(parent, name, 0x10, c, 0)
@@ -157,7 +158,7 @@ class Fat32:
     def finish(self) -> bytes:
         for c, ents in self.dirs.items():
             blob = b"".join(ents)
-            assert len(blob) <= SECTOR, "test folders fit one cluster"
+            assert len(blob) <= (SECTOR if c == 2 else DIR_BYTES), "test folder too big"
             self.write(c, blob)
         bs = bytearray(SECTOR)
         bs[0:3] = b"\xEB\x58\x90"
@@ -232,6 +233,9 @@ def card(bad: bool) -> bytes:
     fs.file(music, "01 First Track With A Long Name.mp3",
             id3v23("First Track", "Test Artist", cover) + mp3_frames(40, 44100, False))
     fs.file(music, "no tag.MP3", mp3_frames(10, 48000, False))
+    # Longer than FAT_NAME_MAX: the player cuts the name, so ".mp3" is lost
+    fs.file(music, "Zz Long Name Past The Sixty Three Character Limit Of The Player.mp3",
+            mp3_frames(10, 44100, False))
     fs.mkdir(music, "Empty Folder")
     return with_mbr(fs.finish())
 

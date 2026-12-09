@@ -110,10 +110,11 @@ static void test_fat(void)
     uint32_t music = list[0].cluster;
 
     n = fat_list(music, list, 64, ".mp3");
-    CHECK(n == 4, "Music has %d entries, want 4", n);
+    CHECK(n == 5, "Music has %d entries, want 5 (a long name lost its .mp3?)", n);
     const char *want[] = {"Empty Folder", "01 First Track With A Long Name.mp3",
-                          "02 Second Track.mp3", "no tag.MP3"};
-    for (int i = 0; i < 4 && i < n; ++i)
+                          "02 Second Track.mp3", "no tag.MP3",
+                          "Zz Long Name Past The Sixty Three Character Limit Of The Player"};
+    for (int i = 0; i < 5 && i < n; ++i)
         CHECK(!strcmp(list[i].name, want[i]), "entry %d is '%s', want '%s'", i, list[i].name, want[i]);
     CHECK(fat_list(music, list, 2, ".mp3") == 2, "max caps the count");
 

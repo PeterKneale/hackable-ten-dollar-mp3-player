@@ -100,6 +100,20 @@ static int name_cmp(const struct fat_entry *a, const struct fat_entry *b)
     }
 }
 
+/* The 8.3 entry's extension, for long names cut short in ent.name: "MP3"
+ * stays in the short name even when ".mp3" falls past FAT_NAME_MAX. */
+static int short_ext_is(const uint8_t *e, const char *ext)
+{
+    if (*ext == '.')
+        ++ext;
+    for (int k = 0; k < 3; ++k) {
+        char c = *ext ? *ext++ : ' ';
+        if (lower((char)e[8 + k]) != lower(c))
+            return 0;
+    }
+    return !*ext;
+}
+
 int fat_list(uint32_t cluster, struct fat_entry *out, int max, const char *ext)
 {
     char lfn[FAT_NAME_MAX];
@@ -160,7 +174,7 @@ int fat_list(uint32_t cluster, struct fat_entry *out, int max, const char *ext)
                     continue;                   /* hidden dot-files (macOS ._ etc.) */
                 if (ent.name[0] == '.' && ent.name[1] == '_')
                     continue;
-                if (!ent.is_dir && ext && !ends_with(ent.name, ext))
+                if (!ent.is_dir && ext && !ends_with(ent.name, ext) && !short_ext_is(e, ext))
                     continue;
                 if (count < max) {
                     int j = count++;            /* insertion sort */
