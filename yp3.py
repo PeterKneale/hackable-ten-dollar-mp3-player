@@ -27,10 +27,10 @@ BUILD = ROOT / "build"
 CBW_SIG, CSW_SIG = 0x43425355, 0x53425355
 CMD_WRITERAM, CMD_RUNRAM = 9, 10
 USB_DESC = 0x800DE8                  # ROM USB descriptor; reply buffer at +8, length at +6
-ROM_READ_CODE = USB_DESC + 8 + 64    # where the tiny ROM-side memory reader goes
+ROM_READ_CODE = USB_DESC + 8 + 64    # the reader: 20 bytes, see tools/romread.S
 # Copies cbw.data_len bytes from the address in the CDB's length field to the reply buffer:
 # tools/romread.S, assembled (llvm-objdump -d to check)
-ROM_READ_STUB = bytes.fromhex("d4f81022d4f81912e28004f108002ab111f8013b00f8013b013af8e77047")
+ROM_READ_STUB = bytes.fromhex("d4f81022d4f81912e28004f1080040f62b331847")
 
 SVC_LOAD, ARGS, RESULT, STAGE = 0x806000, 0x806C00, 0x806C40, 0x807000
 SVC_MAGIC, REPLY_MAGIC = 0x56533359, 0x50523359
@@ -214,6 +214,44 @@ def crc(b: bytes) -> int:
 
 def writable(sector: int) -> bool:
     return WRITABLE[0] <= sector * SECTOR < WRITABLE[1]
+
+
+# Player in flash (./yp3 install): boot/loader.c sits where the stock
+# bootloader looks (it copies 4 KiB from LOADER_FLASH to SRAM 0x804C00 and
+# calls it), and copies the player image from PLAYER_FLASH, a region that is
+# erased in the stock firmware, to SRAM 0x840000.
+LOADER_FLASH = 0xE430
+LOADER_MAX = 0x1000
+PLAYER_FLASH = 0x1A4000
+PLAYER_LOAD = 0x840000
+
+
+def player_flash_image(player: bytes) -> bytes:
+    """64-byte header {"YP3P", length, crc32, load address} + the player."""
+    hdr = struct.pack("<4sIII", b"YP3P", len(player), binascii.crc32(player), PLAYER_LOAD)
+    return hdr.ljust(64, b"\0") + player
+
+
+def check_writable(offset: int, blob: bytes) -> None:
+    lo = offset - offset % SECTOR
+    hi = -(-(offset + len(blob)) // SECTOR) * SECTOR
+    if lo < WRITABLE[0] or hi > WRITABLE[1]:
+        raise DeviceError(f"[{offset:#x}, {offset + len(blob):#x}) is outside "
+                          f"the writable flash [{WRITABLE[0]:#x}, {WRITABLE[1]:#x})")
+
+
+def write_at(rom: "Rom", offset: int, blob: bytes) -> None:
+    """Write blob at offset, keeping the rest of each sector; changed sectors only."""
+    lo = offset - offset % SECTOR
+    hi = -(-(offset + len(blob)) // SECTOR) * SECTOR
+    merged = bytearray(rom.read_flash(lo, hi - lo))
+    merged[offset - lo:offset - lo + len(blob)] = blob
+    for a in range(lo, hi, SECTOR):
+        data = bytes(merged[a - lo:a - lo + SECTOR])
+        st, _ = rom.svc(OP_FLASH_SECTOR, a, crc(data), stage=data)
+        if st not in (0, 11):
+            raise DeviceError(f"sector {a:#x}: {STATUS[st] if st < len(STATUS) else st}")
+        print(f"sector {a:#x}: {'written' if st == 0 else 'unchanged'}")
 
 
 def confirm(yes: bool) -> None:
@@ -425,6 +463,10 @@ def main() -> None:
     p.add_argument("file", type=Path)
     p.add_argument("offset", type=num)
     p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("install", help="put the player in flash so it starts at power on")
+    p.add_argument("--player", type=Path, default=ROOT / "build/player.bin")
+    p.add_argument("--loader", type=Path, default=ROOT / "build/loader.bin")
+    p.add_argument("--yes", action="store_true")
     sub.add_parser("boot", help="reset into the firmware in flash")
     sub.add_parser("rom", help="reset back into ROM USB mode")
     args = ap.parse_args()
@@ -482,20 +524,26 @@ def main() -> None:
             rom.flash(image)
         elif args.cmd == "patch":
             blob = args.file.read_bytes()
-            lo = args.offset - args.offset % SECTOR
-            hi = -(-(args.offset + len(blob)) // SECTOR) * SECTOR
-            if lo < WRITABLE[0] or hi > WRITABLE[1]:
-                raise DeviceError(f"[{args.offset:#x}, {args.offset + len(blob):#x}) is outside "
-                                  f"the writable flash [{WRITABLE[0]:#x}, {WRITABLE[1]:#x})")
-            merged = bytearray(rom.read_flash(lo, hi - lo))
-            merged[args.offset - lo:args.offset - lo + len(blob)] = blob
+            check_writable(args.offset, blob)
             confirm(args.yes)
-            for a in range(lo, hi, SECTOR):
-                data = bytes(merged[a - lo:a - lo + SECTOR])
-                st, _ = rom.svc(OP_FLASH_SECTOR, a, crc(data), stage=data)
-                if st not in (0, 11):
-                    raise DeviceError(f"sector {a:#x}: {STATUS[st] if st < len(STATUS) else st}")
-                print(f"sector {a:#x}: {'written' if st == 0 else 'unchanged'}")
+            write_at(rom, args.offset, blob)
+        elif args.cmd == "install":
+            image = player_flash_image(args.player.read_bytes())
+            loader = args.loader.read_bytes()
+            if len(loader) > LOADER_MAX:
+                raise DeviceError(f"{args.loader} is {len(loader)} bytes; the bootloader copies {LOADER_MAX}")
+            check_writable(PLAYER_FLASH, image)
+            check_writable(LOADER_FLASH, loader)
+            print(f"player {len(image)} bytes at {PLAYER_FLASH:#x}, loader {len(loader)} bytes at {LOADER_FLASH:#x}")
+            confirm(args.yes)
+            write_at(rom, PLAYER_FLASH, image)     # image first: the loader checks its CRC
+            write_at(rom, LOADER_FLASH, loader)
+            for at, blob in ((PLAYER_FLASH, image), (LOADER_FLASH, loader)):
+                start = at - at % SECTOR
+                back = rom.read_flash(start, -(-(at + len(blob) - start) // SECTOR) * SECTOR)
+                if back[at - start:at - start + len(blob)] != blob:
+                    raise DeviceError(f"read-back of {at:#x} does not match")
+            print("read back: both match. Press RESET (without Down) to start the player from flash.")
         elif args.cmd == "boot":
             rom.reset(OP_BOOT)
             print("reset into flash firmware")

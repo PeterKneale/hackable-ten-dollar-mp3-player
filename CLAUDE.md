@@ -84,9 +84,17 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
   fixed bursts of distortion after track changes.
 - Faults show a red screen with CFSR, HFSR, PC, LR and BFAR.
 
+## Player in flash (`./yp3 install`, working 2026-12-09)
+
+`boot/loader.c` (3.5 KB) replaces hello world at 0xE430: the stock bootloader runs it, it copies the
+player image from flash 0x1A4000 (erased in stock; 64-byte header "YP3P", length, CRC32, load
+address) to SRAM 0x840000, checks the CRC and jumps to the run entry (+4). Bad image: red
+"Loader:" screen. `./yp3 install` writes image then loader and reads both back. Started from flash,
+USB drive mode needs the ROM's USB board set-up (`board_prepare()` in usb.c, from Rockbox
+usb-board-yp3.c); now verified. Backup before install: `~/yp3-backups/backup-pre-player-2026-12-09.bin`.
+
 ## Next steps
 
-- Install the player to flash so it starts at power on (ask before writing flash, back up first).
 - USB: the ROM device stays attached but unanswered until "Connect to PC" (enumeration errors in the
   PC's log). Faster transfers: 64-byte EP1 FIFOs, USB DMA, multi-block SD writes (CMD25).
 - Natural sort order in the browser.
@@ -114,6 +122,8 @@ until Down+RESET. It lists folders and MP3s from the SD card (FAT32) and plays t
   `-ffunction-sections`).
 - All flash access goes through svc ops. The ROM's own flash commands (2-8, 0x82) hang because the
   SPI controller is unclocked in ROM USB mode.
+- The RAM read stub (`tools/romread.S`) sits at desc+0x48 and must stay 20 bytes, tail-calling the
+  ROM memcpy at 0xB2A: a 30-byte stub corrupted reads and hung the ROM (here or at 0x806F00).
 - A ROM USB reply is 64 bytes at most. Code run by the ROM gets `r4` = 0x800DE8 and must return.
 - `tools/elf2bin.py` copies sections, not segments, because lld puts the ELF headers in the first
   segment.

@@ -6,7 +6,12 @@
  * field holds this code's own address, for the ROM to call). Offsets:
  * cbw.data_len at desc+0x210, CDB length field at desc+0x219 (unaligned:
  * the M4 allows it).
- * Assembled into yp3.py's ROM_READ_STUB: see tools/romread.sh. */
+ *
+ * It lives at desc+0x48 and must stay 20 bytes: the ROM keeps live state
+ * just past that. The copy is the ROM's own memcpy(r0, r1, r2) at 0xB2A:
+ * a 30-byte version with its own loop corrupted reads on hardware
+ * (2026-12-09), whether placed here or at 0x806F00.
+ * Assembled into yp3.py's ROM_READ_STUB (llvm-objdump -d to check). */
 .syntax unified
 .cpu cortex-m4
 .thumb
@@ -17,9 +22,5 @@ romread:
     ldr.w   r1, [r4, #0x219]        /* source */
     strh    r2, [r4, #6]            /* reply length */
     add.w   r0, r4, #8              /* reply buffer */
-1:  cbz     r2, 2f
-    ldrb    r3, [r1], #1
-    strb    r3, [r0], #1
-    subs    r2, #1
-    b       1b
-2:  bx      lr
+    movw    r3, #0xb2b              /* ROM memcpy, Thumb */
+    bx      r3                      /* returns straight to the ROM */

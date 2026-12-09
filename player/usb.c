@@ -2,10 +2,11 @@
 /* USB mass storage (bulk-only transport, SCSI) for the SD card, polled.
  *
  * The controller is a Mentor MUSB core at 0x40040000 (Rockbox
- * usb-drv-yp3.c, usb-regs-yp3.h, usb-pio-yp3.c). The boot ROM has powered
- * and clocked it already when the player is loaded over USB, so only the
- * controller itself is set up here. Everything is PIO, polled from
- * usb_msc_run(): no interrupts.
+ * usb-drv-yp3.c, usb-regs-yp3.h, usb-pio-yp3.c). When the player is loaded
+ * over USB the boot ROM has powered and clocked it already; started from
+ * flash it has not, so board_prepare() first repeats the ROM's USB set-up
+ * (Rockbox usb-board-yp3.c). Everything is PIO, polled from usb_msc_run():
+ * no interrupts.
  */
 #include <string.h>
 #include "usb.h"
@@ -510,8 +511,42 @@ static void bulk_poll(void)
 }
 
 /* ---- start, poll loop, stop ------------------------------------------- */
+/* The ROM's USB board state, as Rockbox usb-board-yp3.c measured it: PMU
+ * supply rails 7 and 0xf, clock gate 0x23 and selector 0x12, system bits 0
+ * and 6, PHY pads 1.22/1.23 analog, then mode word bit 12 and ~50 ms. Safe
+ * to repeat over the ROM's own set-up (same values). */
+#define SYS_REG_00   0x40000000u
+#define CLK_SEL_12   0x40080084u
+#define USB_MODE     0x300u
+
+static void pmu_rmw(uint32_t index, uint32_t keep, uint32_t value)
+{
+    uint32_t v;
+    if (!pmu_read(index, &v))
+        pmu_write(index, (v & keep) | value);
+    delay_us(50);
+}
+
+static void board_prepare(void)
+{
+    pmu_rmw(0x07, 0xc0, 0x1b);
+    pmu_rmw(0x07, 0xc0, 0x1d);
+    pmu_rmw(0x07, 0xc0, 0x1e);
+    pmu_rmw(0x0f, 0xf8, 0x05);
+    gate_on(GATE_USB);
+    delay_us(20);
+    REG(CLK_SEL_12) |= CLK_SEL_ENABLE;
+    REG(SYS_REG_00) |= 1u << 0;
+    REG(SYS_REG_00) |= 1u << 6;
+    pad_cfg(1, 23, 0xf, 0, 1, 0, 0);            /* analog, dir 1, no pull */
+    pad_cfg(1, 22, 0xf, 0, 1, 0, 0);
+    R32(USB_MODE) |= 1u << 12;
+    delay_us(50000);
+}
+
 static void connect(void)
 {
+    board_prepare();
     R8(R_INTRTXE) = 0;
     R8(R_INTRRXE) = 0;
     R8(R_INTRUSBE) = 0;

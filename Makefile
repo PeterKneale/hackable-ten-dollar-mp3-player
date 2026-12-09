@@ -22,7 +22,7 @@ PLAYER_FLAGS = $(ARCH) -mfloat-abi=hard -mfpu=fpv4-sp-d16 -O2 $(BASE) \
                -ffunction-sections -fdata-sections \
                -Iplayer -Iplayer/include -Ithird_party/minimp3 -Ithird_party/tjpgd
 
-PROGRAMS = svc hello hello-flash keys sd player
+PROGRAMS = svc hello hello-flash keys sd player loader
 all: $(PROGRAMS:%=$(B)/%.bin)
 
 # program: sources, linker script, flags
@@ -48,6 +48,9 @@ player_SRC       = player/start.S player/main.c player/browser.c player/nowplayi
                    lib/keys.c lib/hw.c lib/lcd.c lib/sd.c third_party/tjpgd/tjpgd.c
 player_LD        = player/link.ld
 player_FLAGS     = $(PLAYER_FLAGS)
+loader_SRC       = boot/start.S boot/loader.c lib/lcd.c lib/hw.c
+loader_LD        = lib/flash.ld
+loader_FLAGS     = $(SMALL_FLAGS)
 
 HEADERS = $(wildcard lib/*.h player/*.h player/include/*.h third_party/*/*.h)
 
