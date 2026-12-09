@@ -17,6 +17,7 @@ struct config {
     int volume;                     /* 0..16 at power on */
     unsigned backlight;             /* percent */
     int clock_24h;                  /* clock = 24 (default) or 12 */
+    uint32_t dim_after_s, off_after_s;  /* idle seconds to dim / screen off, 0 = never */
 };
 
 extern struct config cfg;

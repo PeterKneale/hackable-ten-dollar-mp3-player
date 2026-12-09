@@ -6,6 +6,8 @@
  *   accent     = #RRGGBB   highlight = #RRGGBB   bar       = #RRGGBB
  *   header     = #RRGGBB   volume    = 0..16     backlight = 10..100
  *   clock      = 12 or 24
+ *   dim_after  = 0..3600 seconds idle, then dim (0 = never)
+ *   off_after  = 0..3600 seconds idle, then backlight off (0 = never)
  *
  *   title = text above the name, greeting = text below it
  *   splash_background, splash_name, splash_text = #RRGGBB
@@ -22,7 +24,7 @@ struct config cfg = {
     .splash_bg = 0x0000, .splash_name = 0xffe0, .splash_text = 0xffff,
     .background = 0x0010, .text = 0xffff, .dim = 0x8410, .accent = 0xffe0,
     .highlight = 0x041f, .bar = 0x07e0, .header = 0x0000,
-    .volume = 5, .backlight = 60, .clock_24h = 1,
+    .volume = 5, .backlight = 60, .clock_24h = 1, .dim_after_s = 20, .off_after_s = 60,
 };
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
@@ -105,6 +107,10 @@ static int apply(const char *k, const char *v)
         return number(v, 0, 16, &n) ? -1 : (cfg.volume = n, 0);
     if (same(k, "clock"))
         return number(v, 12, 24, &n) || (n != 12 && n != 24) ? -1 : (cfg.clock_24h = n == 24, 0);
+    if (same(k, "dim_after"))
+        return number(v, 0, 3600, &n) ? -1 : (cfg.dim_after_s = (uint32_t)n, 0);
+    if (same(k, "off_after"))
+        return number(v, 0, 3600, &n) ? -1 : (cfg.off_after_s = (uint32_t)n, 0);
     if (same(k, "backlight"))
         return number(v, 10, 100, &n) ? -1 : (cfg.backlight = (unsigned)n, 0);
     return 1;   /* unknown: ignored */

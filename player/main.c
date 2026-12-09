@@ -106,6 +106,24 @@ static void open_selected(void)
         start_track(sel);
 }
 
+/* Backlight after a while without a key: dim to a quarter, then off. */
+enum { SCREEN_ON, SCREEN_DIM, SCREEN_OFF };
+
+static int idle_screen(int screen, uint32_t idle_us)
+{
+    uint32_t idle_s = idle_us / 1000000u;
+    if (screen != SCREEN_OFF && cfg.off_after_s && idle_s >= cfg.off_after_s) {
+        backlight(0);
+        return SCREEN_OFF;
+    }
+    if (screen == SCREEN_ON && cfg.dim_after_s && idle_s >= cfg.dim_after_s) {
+        unsigned d = cfg.backlight / 4u;
+        backlight(d < 3u ? 3u : d);
+        return SCREEN_DIM;
+    }
+    return screen;
+}
+
 static void player(void)
 {
     lcd_init();
@@ -134,8 +152,9 @@ static void player(void)
     status_poll(1);                 /* first battery reading before the list */
     browser_root();
 
-    uint32_t prev = 0, held_since = 0, repeat_at = 0;
+    uint32_t prev = 0, held_since = 0, repeat_at = 0, last_key = now_us();
     int centre_long = 0;            /* this Centre press is used up */
+    int screen = SCREEN_ON;
     for (;;) {
         if (view == VIEW_PLAY && !paused && playback_pump()) {
             int nx = browser_next_file(cur, 1);
@@ -149,11 +168,27 @@ static void player(void)
         status_poll(0);
 
         uint32_t k = keys_read(), t = now_us();
+        if (k != prev)
+            last_key = t;
+        if (screen != SCREEN_ON && (k & ~prev)) {
+            /* A key wakes the screen and does nothing else: it counts as
+             * held from here, so its release and repeats are ignored too. */
+            screen = SCREEN_ON;
+            backlight(cfg.backlight);
+            prev = k;
+            held_since = t;
+            repeat_at = ~0u;
+            centre_long = 1;
+            continue;
+        }
+        screen = idle_screen(screen, t - last_key);
         uint32_t down = k & ~prev, up = prev & ~k;
+        if (repeat_at == ~0u && !(k & (K_UP | K_DOWN)))
+            repeat_at = 0;
         if (k != prev)
             held_since = t, repeat_at = t + REPEAT_DELAY_US;
         int rep = 0;
-        if ((k & (K_UP | K_DOWN)) && k == prev && (int32_t)(t - repeat_at) >= 0) {
+        if ((k & (K_UP | K_DOWN)) && k == prev && repeat_at != ~0u && (int32_t)(t - repeat_at) >= 0) {
             rep = 1;
             repeat_at = t + REPEAT_EVERY_US;
         }
