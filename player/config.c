@@ -8,6 +8,7 @@
  *   clock      = 12 or 24
  *   dim_after  = 0..3600 seconds idle, then dim (0 = never)
  *   off_after  = 0..3600 seconds idle, then backlight off (0 = never)
+ *   power_off  = 0..60 minutes stopped or paused, then power off (0 = never)
  *
  *   title = text above the name, greeting = text below it
  *   splash_background, splash_name, splash_text = #RRGGBB
@@ -25,6 +26,7 @@ struct config cfg = {
     .background = 0x0010, .text = 0xffff, .dim = 0x8410, .accent = 0xffe0,
     .highlight = 0x041f, .bar = 0x07e0, .header = 0x0000,
     .volume = 5, .backlight = 60, .clock_24h = 1, .dim_after_s = 20, .off_after_s = 60,
+    .power_off_min = 10,
 };
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
@@ -111,6 +113,8 @@ static int apply(const char *k, const char *v)
         return number(v, 0, 3600, &n) ? -1 : (cfg.dim_after_s = (uint32_t)n, 0);
     if (same(k, "off_after"))
         return number(v, 0, 3600, &n) ? -1 : (cfg.off_after_s = (uint32_t)n, 0);
+    if (same(k, "power_off"))
+        return number(v, 0, 60, &n) ? -1 : (cfg.power_off_min = (uint32_t)n, 0);
     if (same(k, "backlight"))
         return number(v, 10, 100, &n) ? -1 : (cfg.backlight = (unsigned)n, 0);
     return 1;   /* unknown: ignored */

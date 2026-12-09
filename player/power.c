@@ -93,3 +93,153 @@ void clock_write(const struct clock_time *t)
     frac_us = 0;
     is_set = 1;
 }
+
+/* ---- Power-off ------------------------------------------------------------
+ * Rockbox power-yp3.c power_off(), yp3_pmu_off_arm() and clocks_down(),
+ * with its hardware notes: the clocks must be down first (else a long-press
+ * reset was needed to power on again), and the queued PMU writes take
+ * effect only when the core sleeps, so it ends in WFI. On USB power the
+ * PMU restarts the chip ~4 s later instead. */
+#define PMU_P(o)     (0x40085000u + (o))
+#define CLK_CPU      0x40080040u
+#define CLK_AHB      0x40080048u
+#define CLK_ROOT_REG 0x40080030u
+#define CLK_PLL2     0x40080000u
+#define CLK_APLL0    0x40080010u
+#define CLK_SEL_2B   0x400800a0u
+#define CLK_REG_FC   0x400800fcu
+
+static const uint32_t off_selectors[] = {
+    0x40080080u, 0x40080084u, 0x40080088u, 0x40080090u, 0x400800b4u, 0x400800c4u,
+    0x400800d0u, 0x400800d4u, 0x400800dcu, 0x400800e4u, 0x400800e8u, 0x400800ecu,
+    0x400800f0u,
+};
+
+static void off_wait(uint32_t us)
+{
+    for (uint32_t t = now_us(); now_us() - t < us;)
+        ;
+}
+
+static void off_divider(uint32_t reg, uint32_t clear, uint32_t busy)
+{
+    REG(reg) &= ~clear;
+    off_wait(15);
+    for (uint32_t i = 0; i < 10000u && (REG(reg) & busy); ++i)
+        ;
+}
+
+static void clocks_down(void)
+{
+    for (unsigned i = 0; i < sizeof off_selectors / sizeof off_selectors[0]; ++i)
+        REG(off_selectors[i]) &= ~1u;
+    REG(CLK_CPU) &= ~3u;
+    REG(CLK_AHB) &= ~3u;
+    REG(CLK_SEL_2B) &= ~0x30u;
+    off_wait(5);
+    off_divider(CLK_CPU, 0x3cu, 1u << 31);
+    off_divider(CLK_CPU, 0x7000u, 1u << 30);
+    off_divider(CLK_CPU, 0x700000u, 1u << 30);
+    off_divider(CLK_AHB, 0xf0u, 1u << 31);
+    off_wait(5);
+    REG(CLK_ROOT_REG) &= ~((1u << 4) | (1u << 5) | (1u << 6));
+    REG(CLK_REG_FC) &= ~0x10u;
+    off_wait(5);
+    REG(CLK_PLL2) &= ~0xc0010000u;
+    REG(CLK_APLL0) &= ~0xc0000000u;
+}
+
+static void pmu_update(uint32_t reg, uint32_t clear, uint32_t set)
+{
+    uint32_t v;
+    if (!pmu_read(reg, &v))
+        pmu_write(reg, (v & ~clear) | set);
+}
+
+/* Debug marker: survives a reset (not a power loss), read in ROM USB mode
+ * with ./yp3 read32 0x83c0f0 2. "POFF", then the last step reached. */
+#define OFF_MARK 0x83c0f0u
+#define OFF_STEP(n) (REG(OFF_MARK + 4u) = (n))
+
+/* Rockbox power-yp3.c yp3_board_setup(), run here just before the off.
+ * Rockbox: "Without it a power-off restarted the chip warm ... Which write
+ * matters is not known, so all are kept" - our symptom exactly. Left out:
+ * the core LDO switch and core voltage (they matter only while running). */
+static void board_setup(void)
+{
+    pmu_write(0x2f, 0);
+    pmu_write(0x19, 0xe5);                      /* wake/event masks */
+    pmu_write(0x1a, 0x83);
+    pmu_write(0x4b, 0xff);
+    pmu_write(0x20, 0x2f);                      /* reset register: normal */
+    pmu_write(0x22, 0);
+    pmu_update(0x00, 0x06, 0);
+    pmu_update(0x03, (uint8_t)~0x5du, 0xa0);    /* 3.3 V */
+    pmu_update(0x2c, 0, 0x04);                  /* rail 3 */
+    pmu_update(0x24, 0x3f, 0x04);               /* long-press reset 8 s */
+    REG(PMU_P(0xac)) = 0x30u;
+    REG(PMU_P(0xa4)) |= 0x02u;
+    REG(PMU_P(0xa4)) |= 0x01u;
+    REG(PMU_P(0xa4)) |= 0x10u;
+    REG(PMU_P(0xa4)) = (REG(PMU_P(0xa4)) & ~0x60u) | 0x40u;
+    REG(PMU_P(0xbc)) = 0x8020u;
+    pmu_update(0x00, 0xc0, 0x80);               /* state: run */
+    pmu_update(0x1b, 0, 0x80);                  /* pulse */
+    pmu_update(0x1b, 0x80, 0);
+    /* Sequencer step times in slow-clock periods. */
+    uint32_t hz = 0;
+    for (uint32_t i = 0; i < 20000u && !(hz = REG(PMU_P(0x84))); ++i)
+        off_wait(1);
+    uint32_t d = hz ? 1000000u / hz : 0;
+    if (d) {
+        REG(PMU_P(0xdc)) = (3000u / d) | 0x0a358000u;
+        REG(PMU_P(0xe0)) = ((500u / d) << 24) | 0x00800060u;
+        REG(PMU_P(0xe4)) = (400u / d) | ((200u / d) << 8) | 0x03700000u;
+    }
+}
+
+void power_off(void)
+{
+    __asm volatile("cpsid i" ::: "memory");
+    REG(OFF_MARK) = 0x46464f50u;                /* "POFF" */
+    OFF_STEP(1);
+    REG(0x40083018u) = 0;                       /* watchdog selector: off (Rockbox) */
+    /* Clear any ROM recovery reason so the next power-on boots the
+     * firmware: PMU 0x23 bits 7:6, then PMU 0 bit 0 (high bits first). */
+    uint32_t v;
+    if (!pmu_read(0x23, &v) && !pmu_write(0x23, v & ~0xc0u) && !pmu_read(0x00, &v))
+        pmu_write(0x00, v & ~1u);
+
+    /* Acknowledge the PMU events (read, write the value back): charger 0x30,
+     * Centre key 0x31, 0x4a. Rockbox does this all the time; we never did,
+     * so a stale key press woke the player again at once (2026-12-09). */
+    static const uint8_t events[] = {0x30, 0x31, 0x4a};
+    for (unsigned i = 0; i < sizeof events; ++i)
+        if (!pmu_read(events[i], &v) && v)
+            pmu_write(events[i], v);
+    board_setup();
+    OFF_STEP(2);
+    pmu_update(0x24, 0x03, 0);                  /* key timers */
+    clocks_down();
+    OFF_STEP(3);
+    REG(PMU_P(0x60)) = 1;
+    REG(PMU_P(0xd8)) &= ~0x6u;
+    pmu_update(0x00, 0xc0, 0);                  /* state bits */
+    for (int i = 0; i < 8; ++i) {
+        REG(0xe000e180u + 4u * (uint32_t)i) = 0xffffffffu;   /* NVIC ICER */
+        REG(0xe000e280u + 4u * (uint32_t)i) = 0xffffffffu;   /* NVIC ICPR */
+    }
+    REG(PMU_P(0x80)) &= ~(1u << 31);
+    REG(PMU_P(0x80)) = 0xbff00001u;
+    uint32_t a = 0;
+    pmu_read(0x21, &a);
+    uint32_t b = (a & 0xe7u) | 4u;
+    REG(PMU_P(0xb0)) = ((a | 3u) << 8) | 0x21u;
+    REG(PMU_P(0xd0)) |= 1u;                     /* bit 0 before bit 3, always */
+    REG(PMU_P(0xb8)) = (b << 16) | 0x21u | ((b & 0xfbu) << 24);
+    pmu_update(0x00, 0, 0x08);
+    REG(PMU_P(0xd0)) |= 8u;
+    OFF_STEP(4);
+    for (;;)
+        __asm volatile("dsb\n wfi\n isb" ::: "memory");
+}

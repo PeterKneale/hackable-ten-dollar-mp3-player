@@ -168,8 +168,14 @@ static void player(void)
         status_poll(0);
 
         uint32_t k = keys_read(), t = now_us();
-        if (k != prev)
-            last_key = t;
+        if (k != prev || (view == VIEW_PLAY && !paused))
+            last_key = t;               /* playing counts as activity */
+        if (cfg.power_off_min && t - last_key >= cfg.power_off_min * 60000000u) {
+            if (external_power())       /* on USB the PMU would restart it */
+                last_key = t;           /* check again in power_off minutes */
+            else
+                power_off();
+        }
         if (screen != SCREEN_ON && (k & ~prev)) {
             /* A key wakes the screen and does nothing else: it counts as
              * held from here, so its release and repeats are ignored too. */

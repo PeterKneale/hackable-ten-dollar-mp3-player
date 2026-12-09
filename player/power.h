@@ -18,4 +18,8 @@ int external_power(void);           /* USB or charger connected */
 
 void clock_read(struct clock_time *t);
 void clock_write(const struct clock_time *t);
+
+/* Switch the player off (Rockbox power_off()). On battery the power drops;
+ * holding Centre ~3 s turns it on again. Never returns. */
+void power_off(void) __attribute__((noreturn));
 #endif
