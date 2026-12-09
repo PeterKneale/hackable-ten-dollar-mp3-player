@@ -20,7 +20,7 @@ You need a C compiler that targets Arm, a linker, `make`, Python with `uv` and l
 ```sh
 sudo apt install make clang lld libusb-1.0-0
 curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone https://github.com/PeterKneale/yp3-hello && cd yp3-hello
+git clone https://github.com/PeterKneale/hackable-ten-dollar-mp3-player && cd hackable-ten-dollar-mp3-player
 sudo cp tools/80-yp3.rules /etc/udev/rules.d/ && sudo udevadm control --reload
 ```
 

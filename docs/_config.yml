@@ -4,8 +4,8 @@ description: >-
   A hackable pocket MP3 player as a teaching computer: boot ROM, LCD, keys,
   SD card, FAT32, audio, power and USB, from first principles to a working player.
 url: https://peterkneale.github.io
-baseurl: /yp3-hello
-repo: https://github.com/PeterKneale/yp3-hello/blob/main
+baseurl: /hackable-ten-dollar-mp3-player
+repo: https://github.com/PeterKneale/hackable-ten-dollar-mp3-player/blob/main
 lang: en-AU
 
 remote_theme: just-the-docs/just-the-docs@v0.10.1
@@ -21,11 +21,11 @@ back_to_top: true
 back_to_top_text: "Back to top"
 aux_links:
   "Source on GitHub":
-    - "https://github.com/PeterKneale/yp3-hello"
+    - "https://github.com/PeterKneale/hackable-ten-dollar-mp3-player"
 aux_links_new_tab: true
 gh_edit_link: true
 gh_edit_link_text: "Edit this page on GitHub"
-gh_edit_repository: "https://github.com/PeterKneale/yp3-hello"
+gh_edit_repository: "https://github.com/PeterKneale/hackable-ten-dollar-mp3-player"
 gh_edit_branch: "main"
 gh_edit_source: docs
 gh_edit_view_mode: "tree"

@@ -15,7 +15,7 @@ scratch.
 {: .fs-6 .fw-300 }
 
 [Start with chapter 1](platform/why.html){: .btn .btn-primary .mr-2 }
-[Source code](https://github.com/PeterKneale/yp3-hello){: .btn }
+[Source code](https://github.com/PeterKneale/hackable-ten-dollar-mp3-player){: .btn }
 
 ---
 
